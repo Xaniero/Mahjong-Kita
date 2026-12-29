@@ -63,11 +63,11 @@ if not "%NGROK_EXE%"=="" (
   if /i "%TUNNEL%"=="True" (
     echo Ngrok Tunnel sudah aktif.
   ) else (
-    echo Menyalakan Ngrok Tunnel ^(region Asia/Singapore otomatis^)...
+    echo Menyalakan Ngrok Tunnel ^(region Asia/Singapore^)...
     if not "%STATIC_DOMAIN%"=="" (
-      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http --url=%STATIC_DOMAIN% 3000"
+      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http --region ap --domain=%STATIC_DOMAIN% 3000"
     ) else (
-      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http 3000"
+      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http --region ap 3000"
     )
   )
 ) else (
@@ -78,8 +78,12 @@ echo.
 echo ============================================================
 echo   MEJA MAHJONG 3D MULTIPLAYER AKTIF
 echo   - Akses kamu  : http://localhost:3000
-echo   - Link teman  : lihat baris "Forwarding" di jendela
-echo                   "Mahjong Tunnel (Ngrok)" (https://...ngrok-free.app)
+if not "%STATIC_DOMAIN%"=="" (
+  echo   - Link teman  : https://%STATIC_DOMAIN%
+) else (
+  echo   - Link teman  : lihat baris "Forwarding" di jendela
+  echo                   "Mahjong Tunnel (Ngrok)" ^(https://...ngrok-free.app^)
+)
 echo   - Mematikan   : klik 2x matikan-game.bat
 echo ============================================================
 echo.
