@@ -1,37 +1,22 @@
-# Meja Mahjong Multiplayer (Hong Kong & Riichi)
+# Meja Mahjong 3D Multiplayer (Hong Kong & Riichi)
 
-Game Mahjong tradisional 4 pemain berbasis Web (Node.js + Socket.IO) yang mendukung **2 mode permainan** dalam satu meja:
-- **Mode Hong Kong (Klasik)** — ramah pemula, pilihan syarat `0 / 1 / 3 Fan`.
-- **Mode Riichi (Jepang)** — aturan kompetitif lengkap (Riichi, Dora, Ura Dora, Furiten, Yaku dasar sampai Yakuman).
-- **Bot AI Pengisi Kursi Kosong** — bisa main 1, 2, 3, atau 4 orang.
+Game Mahjong tradisional 4 pemain berbasis Web (Node.js + Socket.IO + Three.js 3D) yang mendukung **2 mode permainan**, **Bot AI**, **Pilih Karakter & Reaksi**, **Mode Buta Warna**, **Urut Otomatis/Manual**, dan **Mode Penonton (Spectate)**.
+
+## Setup Ngrok (Sekali Saja untuk Main Jarak Jauh)
+1. Daftar gratis tanpa kartu kredit di `https://dashboard.ngrok.com/signup`.
+2. Salin **Authtoken** dari dashboard Ngrok, lalu jalankan sekali di PowerShell:
+   ```powershell
+   ngrok config add-authtoken TOKEN_KAMU
+   ```
+3. *(Opsional — direkomendasikan)* Klaim 1 **Static Domain** gratis di dashboard Ngrok (`Domains`), lalu simpan nama domainnya (contoh `nama-tetap.ngrok-free.app`) ke dalam file `ngrok-domain.txt` di folder ini agar link tidak pernah berubah.
 
 ## Cara Menyalakan & Mematikan Game (1 Klik)
-- **Menyalakan game + link online teman:** klik dua kali **`nyalakan-game.bat`** (atau `mulai-main.bat`).
-  - Jendela **`Mahjong Server (Port 3000)`** menyalakan server lokal di `http://localhost:3000`.
-  - Jendela **`Mahjong Tunnel (Link Teman)`** memunculkan link publik `https://...serveousercontent.com` untuk dibagikan ke teman.
-- **Mematikan game + memutus akses internet:** klik dua kali **`matikan-game.bat`**.
-  - Otomatis menghentikan server port 3000 dan menutup tunnel publik dengan bersih.
-
-## Cara Main Bareng Teman Jarak Jauh (Beda Kota / Beda Wi-Fi)
-
-### Cara A — Paling Cepat (Tanpa Akun, Langsung dari Laptopmu)
-1. Pasang `cloudflared` sekali saja di PowerShell:
-   ```powershell
-   winget install --id Cloudflare.cloudflared
-   ```
-2. Klik dua kali **`mulai-main.bat`**.
-3. Jendela kedua akan menampilkan link seperti `https://contoh-nama.trycloudflare.com`.
-4. Buka link tersebut, buat room, lalu klik **Salin Link Undangan** dan kirim ke temanmu.
-   *(Catatan: laptopmu harus tetap menyala selama permainan berlangsung).*
-
-### Cara B — Online Permanen Gratis (Deploy ke Render.com)
-1. Upload folder `mahjong-multiplayer` ini ke repository GitHub milikmu.
-2. Buka [render.com](https://render.com) -> **New +** -> **Blueprint** (atau **Web Service**) dan pilih repo GitHub tersebut.
-3. Render otomatis membaca `render.yaml`, memasang paket, dan memberi link permanen `https://...onrender.com`.
-   *(Catatan paket gratis Render: server tidur jika 15 menit tidak dipakai, jadi saat baru dibuka perlu tunggu ~30–50 detik).*
+- **Menyalakan:** klik dua kali **`nyalakan-game.bat`**.
+  - Membuka server lokal (`http://localhost:3000`) dan jendela **Ngrok** (`https://...ngrok-free.app`) untuk temanmu.
+- **Mematikan:** klik dua kali **`matikan-game.bat`**.
+  - Menghentikan server port 3000 dan memutus Ngrok dengan bersih.
 
 ## Pengujian Otomatis
-Jalankan unit test dan simulasi permainan penuh:
 ```powershell
 npm test
 ```

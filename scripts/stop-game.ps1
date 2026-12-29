@@ -3,14 +3,12 @@ param(
 )
 
 $portConns = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
-$sshTunnels = Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
-  Where-Object { $_.CommandLine -like '*127.0.0.1:3000*' -and $_.CommandLine -like '*serveo.net*' }
-$cfTunnels = Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue |
+$ngrokProcs = Get-CimInstance Win32_Process -Filter "Name='ngrok.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.CommandLine -like '*3000*' }
 
 if ($CheckOnly) {
   $serverRunning = [bool]($portConns)
-  $tunnelRunning = [bool]($sshTunnels -or $cfTunnels)
+  $tunnelRunning = [bool]($ngrokProcs)
   Write-Output ("SERVER={0};TUNNEL={1}" -f $serverRunning, $tunnelRunning)
   exit 0
 }
@@ -22,11 +20,7 @@ foreach ($c in $portConns) {
     $stopped++
   }
 }
-foreach ($t in $sshTunnels) {
-  Stop-Process -Id $t.ProcessId -Force -ErrorAction SilentlyContinue
-  $stopped++
-}
-foreach ($p in $cfTunnels) {
+foreach ($p in $ngrokProcs) {
   Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
   $stopped++
 }
