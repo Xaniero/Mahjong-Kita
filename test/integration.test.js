@@ -41,12 +41,15 @@ async function run() {
     assert.strictEqual(threeCore.status, 200);
     console.log('PASS: GET /vendor/three/three.module.js & three.core.js tersedia offline');
 
-    for (const rel of ['public/js/tiles.js', 'public/js/sound.js', 'public/js/scene3d.js', 'public/js/app.js']) {
+    for (const rel of ['public/js/tiles.js', 'public/js/winningHands.js', 'public/js/sound.js', 'public/js/scene3d.js', 'public/js/app.js']) {
       const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8')
         .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
         .replace(/^\s*export\s+/gm, '');
       new Function(src);
     }
+    const handsJs = await httpGet(port, '/js/winningHands.js');
+    assert.strictEqual(handsJs.status, 200);
+    assert.ok(handsJs.body.includes('WINNING_HANDS_CATALOG'));
     console.log('PASS: Sintaks seluruh modul JavaScript frontend & 3D valid');
 
     // Test RoomManager flow with mock sockets

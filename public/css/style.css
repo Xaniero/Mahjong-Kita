@@ -2047,11 +2047,137 @@ body.hide-tile-labels:not(.colorblind-mode) .mj-tile-label {
 
 .mj-guide-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: rgba(7, 24, 18, 0.85);
   padding: 6px 20px 0;
   gap: 8px;
   border-bottom: 1px solid rgba(217, 180, 94, 0.2);
+}
+
+.mj-hands-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.mj-hands-mode-switch {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(7, 24, 18, 0.78);
+  border: 1px solid rgba(217, 180, 94, 0.25);
+  align-self: flex-start;
+}
+
+.mj-hands-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mj-hands-mode-btn.active {
+  background: var(--brass);
+  color: var(--wood-dark);
+}
+
+.mj-hands-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mj-hands-group-title {
+  margin: 0 0 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(217, 180, 94, 0.22);
+  color: var(--brass);
+  font-size: 0.94rem;
+  letter-spacing: 0.02em;
+}
+
+.mj-hands-group-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.mj-hand-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(7, 24, 18, 0.68);
+  border: 1px solid rgba(217, 180, 94, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mj-hand-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mj-hand-card-head h5 {
+  margin: 0;
+  color: var(--ivory-top);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.mj-hand-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mj-hand-val {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(255, 209, 102, 0.18);
+  border: 1px solid rgba(255, 209, 102, 0.45);
+  color: var(--brass);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.mj-hand-rule {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-light);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.mj-hand-rule.is-closed {
+  background: rgba(230, 87, 74, 0.2);
+  border: 1px solid rgba(230, 87, 74, 0.45);
+  color: #ffb2aa;
+}
+
+.mj-hand-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 2px;
+}
+
+.mj-hand-payout-wrap {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(7, 24, 18, 0.72);
+  border: 1px solid rgba(217, 180, 94, 0.24);
 }
 
 .mj-kanji-grid {
@@ -2363,6 +2489,7 @@ body.hide-tile-labels:not(.colorblind-mode) .mj-tile-label {
     margin-left: 6px;
   }
   .mj-guide-tabs {
+    grid-template-columns: repeat(2, 1fr);
     padding: 6px 8px 0;
     gap: 4px;
   }

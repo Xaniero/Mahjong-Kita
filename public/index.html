@@ -248,9 +248,9 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
             <span>Reaksi</span>
           </button>
-          <button id="btn-game-guide" type="button" class="mj-icon-btn mj-icon-gold" title="Panduan arti tombol dan aturan main">
+          <button id="btn-game-guide" type="button" class="mj-icon-btn mj-icon-gold" title="Panduan tombol, winning hands, dan aturan main">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span>Panduan Tombol</span>
+            <span>Panduan</span>
           </button>
           <button id="btn-toggle-chat" type="button" class="mj-icon-btn" title="Buka obrolan meja">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -340,7 +340,7 @@
           <div id="beginner-coach" class="mj-coach-bar">
             <span class="mj-coach-tag">Petunjuk</span>
             <span id="beginner-coach-text">Memuat meja...</span>
-            <button id="btn-open-guide-inline" type="button" class="mj-coach-link">Lihat Arti Semua Tombol</button>
+            <button id="btn-open-guide-inline" type="button" class="mj-coach-link">Lihat Winning Hands</button>
           </div>
           <div class="mj-dock-meta">
             <div id="self-plate" class="mj-self-plate"></div>
@@ -429,6 +429,7 @@
         </div>
         <div class="mj-guide-tabs" role="tablist">
           <button id="guide-tab-buttons" type="button" class="mj-guide-tab active" role="tab" aria-selected="true">Arti Tombol</button>
+          <button id="guide-tab-hands" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Winning Hands</button>
           <button id="guide-tab-kanji" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Kamus Angka (一–九)</button>
           <button id="guide-tab-rules" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Aturan &amp; Mode</button>
         </div>
@@ -523,6 +524,17 @@
                 <p><strong>Tampilan 3D/2D:</strong> ganti sudut pandang 3D atau 2D datar. <strong>Angka Bantu ON/OFF:</strong> tampilkan angka besar (<code>1M–9M</code>, <code>1P–9P</code>, <code>1S–9S</code>) di sudut ubin. <strong>Buta Warna ON/OFF:</strong> aktifkan palet kontras tinggi (biru–oranye + simbol bentuk ◆/●/║) agar mudah dibedakan tanpa bergantung pada merah vs hijau.</p>
               </div>
             </div>
+          </div>
+
+          <div id="guide-panel-hands" class="hidden">
+            <div class="mj-hands-toolbar">
+              <div class="mj-hands-mode-switch" role="group" aria-label="Pilih mode panduan winning hands">
+                <button id="hands-mode-riichi" type="button" class="mj-hands-mode-btn active" data-hands-mode="riichi">Mode Riichi (Jepang)</button>
+                <button id="hands-mode-hk" type="button" class="mj-hands-mode-btn" data-hands-mode="hongkong">Mode Hong Kong</button>
+              </div>
+              <p id="hands-mode-intro" class="mj-muted"></p>
+            </div>
+            <div id="hands-catalog-list" class="mj-hands-list"></div>
           </div>
 
           <div id="guide-panel-kanji" class="hidden">

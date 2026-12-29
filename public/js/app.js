@@ -1,4 +1,5 @@
 import { createTileHTML, getTileNameId, getTileDetailInfo } from './tiles.js';
+import { WINNING_HANDS_CATALOG } from './winningHands.js';
 import { Mahjong3DScene, CHARACTER_ROSTER, getCharacterPreset } from './scene3d.js';
 import {
   setSoundConfig,
@@ -66,7 +67,8 @@ const state = {
   timerActiveForMe: false,
   lastTickSecond: -1,
   lastMyTurnKey: null,
-  lastMyClaimKey: null
+  lastMyClaimKey: null,
+  guideHandsMode: 'riichi'
 };
 
 const el = {
@@ -198,11 +200,17 @@ const el = {
   modalGuide: document.getElementById('modal-guide'),
   btnCloseGuide: document.getElementById('btn-close-guide'),
   guideTabButtons: document.getElementById('guide-tab-buttons'),
+  guideTabHands: document.getElementById('guide-tab-hands'),
   guideTabKanji: document.getElementById('guide-tab-kanji'),
   guideTabRules: document.getElementById('guide-tab-rules'),
   guidePanelButtons: document.getElementById('guide-panel-buttons'),
+  guidePanelHands: document.getElementById('guide-panel-hands'),
   guidePanelKanji: document.getElementById('guide-panel-kanji'),
   guidePanelRules: document.getElementById('guide-panel-rules'),
+  handsModeRiichi: document.getElementById('hands-mode-riichi'),
+  handsModeHk: document.getElementById('hands-mode-hk'),
+  handsModeIntro: document.getElementById('hands-mode-intro'),
+  handsCatalogList: document.getElementById('hands-catalog-list'),
   kanjiCheatManzu: document.getElementById('kanji-cheat-manzu'),
   kanjiCheatHonors: document.getElementById('kanji-cheat-honors'),
   toast: document.getElementById('toast')
@@ -505,6 +513,71 @@ function renderKanjiCheatSheet() {
   };
   el.kanjiCheatManzu.innerHTML = manzu.map(makeCard).join('');
   el.kanjiCheatHonors.innerHTML = honors.map(makeCard).join('');
+}
+
+function renderWinningHandsGuide(mode = state.guideHandsMode) {
+  if (!el.handsCatalogList) return;
+  const activeMode = mode === 'hongkong' ? 'hongkong' : 'riichi';
+  state.guideHandsMode = activeMode;
+  const data = WINNING_HANDS_CATALOG[activeMode];
+  if (!data) return;
+
+  if (el.handsModeRiichi) el.handsModeRiichi.classList.toggle('active', activeMode === 'riichi');
+  if (el.handsModeHk) el.handsModeHk.classList.toggle('active', activeMode === 'hongkong');
+  if (el.handsModeIntro) el.handsModeIntro.textContent = data.intro;
+
+  const groupsHtml = data.groups.map((grp) => `
+    <section>
+      <h4 class="mj-hands-group-title">${escapeHtml(grp.title)}</h4>
+      <div class="mj-hands-group-grid">
+        ${grp.items.map((item) => {
+          const isClosed = item.openRule.includes('Wajib Tertutup');
+          const tilesHtml = item.tiles.map((t) => createTileHTML(t, {
+            size: 'xs',
+            colorblind: state.colorblind,
+            title: getTileNameId(t)
+          })).join('');
+          return `
+            <article class="mj-hand-card">
+              <div class="mj-hand-card-head">
+                <h5>${escapeHtml(item.name)}</h5>
+                <div class="mj-hand-badges">
+                  <span class="mj-hand-val">${escapeHtml(item.value)}</span>
+                  <span class="mj-hand-rule ${isClosed ? 'is-closed' : ''}">${escapeHtml(item.openRule)}</span>
+                </div>
+              </div>
+              <p>${escapeHtml(item.desc)}</p>
+              <div class="mj-hand-tiles">${tilesHtml}</div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `).join('');
+
+  const payoutHtml = data.payoutTable
+    ? `
+      <div class="mj-hand-payout-wrap">
+        <h4 class="mj-hands-group-title">Tabel Bayaran Poin Hong Kong</h4>
+        <table class="mj-score-table">
+          <thead>
+            <tr><th>Total Fan</th><th>Menang Ron</th><th>Menang Tsumo</th></tr>
+          </thead>
+          <tbody>
+            ${data.payoutTable.map((row) => `
+              <tr>
+                <td><strong>${escapeHtml(row.fan)}</strong></td>
+                <td>${escapeHtml(row.ron)} poin</td>
+                <td>${escapeHtml(row.tsumo)} poin</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `
+    : '';
+
+  el.handsCatalogList.innerHTML = groupsHtml + payoutHtml;
 }
 
 function savePrefs() {
@@ -1563,6 +1636,9 @@ function applyAccessibilityPrefs() {
     el.btnToggleColorblind.querySelector('span').textContent = `Buta Warna: ${state.colorblind ? 'ON' : 'OFF'}`;
   }
   renderKanjiCheatSheet();
+  if (el.modalGuide && !el.modalGuide.classList.contains('hidden')) {
+    renderWinningHandsGuide(state.guideHandsMode);
+  }
 }
 
 el.btnToggleLabels.addEventListener('click', () => {
@@ -1665,28 +1741,43 @@ if (el.emotePopover) {
 
 function openGuideModal(tab = 'buttons') {
   const isBtn = tab === 'buttons';
+  const isHands = tab === 'hands';
   const isKanji = tab === 'kanji';
   const isRules = tab === 'rules';
   el.guideTabButtons.classList.toggle('active', isBtn);
   el.guideTabButtons.setAttribute('aria-selected', String(isBtn));
+  if (el.guideTabHands) {
+    el.guideTabHands.classList.toggle('active', isHands);
+    el.guideTabHands.setAttribute('aria-selected', String(isHands));
+  }
   el.guideTabKanji.classList.toggle('active', isKanji);
   el.guideTabKanji.setAttribute('aria-selected', String(isKanji));
   el.guideTabRules.classList.toggle('active', isRules);
   el.guideTabRules.setAttribute('aria-selected', String(isRules));
 
   el.guidePanelButtons.classList.toggle('hidden', !isBtn);
+  if (el.guidePanelHands) el.guidePanelHands.classList.toggle('hidden', !isHands);
   el.guidePanelKanji.classList.toggle('hidden', !isKanji);
   el.guidePanelRules.classList.toggle('hidden', !isRules);
+  if (isHands) {
+    const activeMode = (state.room && state.room.game && state.room.game.mode)
+      || (state.room && state.room.settings && state.room.settings.mode)
+      || state.guideHandsMode;
+    renderWinningHandsGuide(activeMode);
+  }
   if (isKanji) renderKanjiCheatSheet();
   el.modalGuide.classList.remove('hidden');
 }
 
 el.btnHomeGuide.addEventListener('click', () => openGuideModal('buttons'));
 el.btnGameGuide.addEventListener('click', () => openGuideModal('buttons'));
-el.btnOpenGuideInline.addEventListener('click', () => openGuideModal('kanji'));
+el.btnOpenGuideInline.addEventListener('click', () => openGuideModal('hands'));
 el.guideTabButtons.addEventListener('click', () => openGuideModal('buttons'));
+if (el.guideTabHands) el.guideTabHands.addEventListener('click', () => openGuideModal('hands'));
 el.guideTabKanji.addEventListener('click', () => openGuideModal('kanji'));
 el.guideTabRules.addEventListener('click', () => openGuideModal('rules'));
+if (el.handsModeRiichi) el.handsModeRiichi.addEventListener('click', () => renderWinningHandsGuide('riichi'));
+if (el.handsModeHk) el.handsModeHk.addEventListener('click', () => renderWinningHandsGuide('hongkong'));
 el.btnCloseGuide.addEventListener('click', () => el.modalGuide.classList.add('hidden'));
 el.modalGuide.addEventListener('click', (e) => {
   if (e.target === el.modalGuide) el.modalGuide.classList.add('hidden');
