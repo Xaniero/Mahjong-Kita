@@ -450,6 +450,7 @@ export class Mahjong3DScene {
     this.onTileDiscard = callbacks.onTileDiscard || (() => {});
     this.onTileReorder = callbacks.onTileReorder || (() => {});
     this.onTileHover = callbacks.onTileHover || (() => {});
+    this.onTableTileInspect = callbacks.onTableTileInspect || (() => {});
     this.onDragState = callbacks.onDragState || (() => {});
 
     this.enabled = true;
@@ -460,6 +461,8 @@ export class Mahjong3DScene {
     this.tiltDeg = 46;
     this.currentTiltDeg = 64;
     this.hoveredTileId = null;
+    this.hoveredInspectKey = null;
+    this.pinnedInspect = null;
     this.selectedTileId = null;
     this.dragState = null;
     this.lastGameState = null;
@@ -470,6 +473,7 @@ export class Mahjong3DScene {
 
     this.textureCache = new Map();
     this.interactiveMeshes = [];
+    this.inspectableMeshes = [];
     this.handEntries = new Map();
     this.handVisualState = new Map();
     this.characters = [];
@@ -923,6 +927,16 @@ export class Mahjong3DScene {
     this.discardRing.visible = false;
     tableGroup.add(this.discardRing);
 
+    const inspectRingGeo = new THREE.RingGeometry(0.42, 0.56, 28);
+    inspectRingGeo.rotateX(-Math.PI / 2);
+    this.inspectRing = new THREE.Mesh(
+      inspectRingGeo,
+      new THREE.MeshBasicMaterial({ color: '#5ef0c2', transparent: true, opacity: 0.95 })
+    );
+    this.inspectRing.position.y = 0.04;
+    this.inspectRing.visible = false;
+    tableGroup.add(this.inspectRing);
+
     // Glowing 3D Drag-to-Discard drop zone pad on the felt
     const dropPadGeo = new THREE.PlaneGeometry(5.8, 2.2);
     dropPadGeo.rotateX(-Math.PI / 2);
@@ -1138,6 +1152,12 @@ export class Mahjong3DScene {
       this.interactiveMeshes.push(frontMesh, backMesh);
     }
 
+    if (options.inspectInfo && !options.faceDown) {
+      frontMesh.userData.inspectInfo = options.inspectInfo;
+      backMesh.userData.inspectInfo = options.inspectInfo;
+      this.inspectableMeshes.push(frontMesh, backMesh);
+    }
+
     return group;
   }
 
@@ -1271,7 +1291,11 @@ export class Mahjong3DScene {
       const startX = -((total - 1) * step) / 2;
 
       game.doraIndicators.forEach((tileType, idx) => {
-        const mesh = this.createTileMesh(tileType, { scale, isDora: true });
+        const mesh = this.createTileMesh(tileType, {
+          scale,
+          isDora: true,
+          inspectInfo: { key: `dora_${idx}_${tileType}`, tileType, source: 'dora' }
+        });
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(startX + idx * step, 0.23 + (TILE_D * scale) / 2, -1.32);
         this.doraGroup.add(mesh);
@@ -1346,7 +1370,16 @@ export class Mahjong3DScene {
         const mesh = this.createTileMesh(d.type, {
           scale,
           isDora: doraSet.has(d.type),
-          dimmed: Boolean(d.claimed)
+          dimmed: Boolean(d.claimed),
+          inspectInfo: {
+            key: `discard_${cfg.seat}_${idx}_${d.type}`,
+            tileType: d.type,
+            source: 'discard',
+            ownerName: game.players[cfg.seat].name,
+            isRiichi: Boolean(d.isRiichiTile),
+            isClaimed: Boolean(d.claimed),
+            isDora: doraSet.has(d.type)
+          }
         });
         mesh.rotation.x = -Math.PI / 2;
         if (d.isRiichiTile) {
@@ -1414,7 +1447,10 @@ export class Mahjong3DScene {
         const mesh = this.createTileMesh(revealedType || '1m', {
           scale,
           faceDown: !revealedType,
-          isDora: revealedType ? doraSet.has(revealedType) : false
+          isDora: revealedType ? doraSet.has(revealedType) : false,
+          inspectInfo: revealedType
+            ? { key: `opp_${s.seat}_${i}_${revealedType}`, tileType: revealedType, source: 'hand', ownerName: player.name }
+            : null
         });
         if (revealedType) {
           mesh.rotation.x = -Math.PI / 2;
@@ -1429,13 +1465,16 @@ export class Mahjong3DScene {
       let meldX = 5.65;
       const meldScale = 0.68;
       const meldStep = TILE_W * meldScale + 0.03;
-      for (const meld of player.melds || []) {
+      for (const [mIdx, meld] of (player.melds || []).entries()) {
         for (let i = 0; i < meld.tiles.length; i++) {
           const faceDown = meld.type === 'ankan' && (i === 0 || i === 3);
           const mTile = this.createTileMesh(meld.tiles[i], {
             scale: meldScale,
             faceDown,
-            isDora: !faceDown && doraSet.has(meld.tiles[i])
+            isDora: !faceDown && doraSet.has(meld.tiles[i]),
+            inspectInfo: !faceDown
+              ? { key: `meld_${s.seat}_${mIdx}_${i}_${meld.tiles[i]}`, tileType: meld.tiles[i], source: 'meld', ownerName: player.name, isDora: doraSet.has(meld.tiles[i]) }
+              : null
           });
           mTile.rotation.x = faceDown ? Math.PI / 2 : -Math.PI / 2;
           mTile.position.set(meldX, (TILE_D * meldScale) / 2 + 0.01, 7.05);
@@ -1476,7 +1515,10 @@ export class Mahjong3DScene {
         const mesh = this.createTileMesh(revealedType || '1m', {
           scale,
           faceDown: !revealedType,
-          isDora: revealedType ? doraSet.has(revealedType) : false
+          isDora: revealedType ? doraSet.has(revealedType) : false,
+          inspectInfo: revealedType
+            ? { key: `opp_${s.seat}_${i}_${revealedType}`, tileType: revealedType, source: 'hand', ownerName: player.name }
+            : null
         });
         if (revealedType) {
           mesh.rotation.x = -Math.PI / 2;
@@ -1520,9 +1562,16 @@ export class Mahjong3DScene {
     const aspect = this.camera ? this.camera.aspect : 1.6;
     const scale = aspect < 0.85 ? 0.94 : (aspect < 1.15 ? 1.04 : 1.12);
     const step = TILE_W * scale + (aspect < 0.85 ? 0.03 : 0.05);
-    const hasMelds = (me.melds || []).length > 0;
-    const totalWidth = hand.length * step + (me.drawnTileId ? 0.34 : 0);
-    const startX = -totalWidth / 2 + step / 2 - (hasMelds ? 1.1 : 0);
+    const melds = me.melds || [];
+    const meldScale = 0.78;
+    const meldStep = TILE_W * meldScale + 0.04;
+    const hasTrailingDrawnGap = Boolean(
+      me.drawnTileId && hand.length > 0 && hand[hand.length - 1].id === me.drawnTileId
+    );
+    const handWidth = hand.length * step + (hasTrailingDrawnGap ? 0.34 : 0);
+    const meldsWidth = melds.reduce((acc, m) => acc + m.tiles.length * meldStep + 0.22, 0);
+    const totalGroupWidth = melds.length > 0 ? handWidth + 0.75 + meldsWidth : handWidth;
+    const startX = -totalGroupWidth / 2 + step / 2;
     const baseZ = 7.38;
     const baseY = (TILE_H * scale) / 2 + 0.28;
 
@@ -1534,6 +1583,7 @@ export class Mahjong3DScene {
     hand.forEach((tileObj, idx) => {
       activeIds.add(tileObj.id);
       const isDrawn = Boolean(me.drawnTileId && tileObj.id === me.drawnTileId);
+      const isDrawnAtEnd = isDrawn && idx === hand.length - 1;
       let disabled = !isMyTurn;
       if (isMyTurn && me.isRiichi && me.drawnTileId && tileObj.id !== me.drawnTileId) {
         disabled = true;
@@ -1553,7 +1603,7 @@ export class Mahjong3DScene {
         riichiGlow
       });
 
-      const targetX = startX + idx * step + (isDrawn ? 0.34 : 0);
+      const targetX = startX + idx * step + (isDrawnAtEnd ? 0.34 : 0);
       const prev = this.handVisualState.get(tileObj.id);
 
       if (isDrawn && isFreshDraw) {
@@ -1579,20 +1629,26 @@ export class Mahjong3DScene {
       });
     });
 
+    if (this.dragState && !activeIds.has(this.dragState.tileId)) {
+      this.dragState = null;
+      this.onDragState({ dragging: false, readyToDiscard: false, tileType: null });
+    }
+
     for (const oldId of Array.from(this.handVisualState.keys())) {
       if (!activeIds.has(oldId)) this.handVisualState.delete(oldId);
     }
 
-    let meldX = startX + hand.length * step + 0.85;
-    const meldScale = 0.78;
-    const meldStep = TILE_W * meldScale + 0.04;
-    for (const meld of me.melds || []) {
+    let meldX = startX - step / 2 + handWidth + 0.75 + meldStep / 2;
+    for (const [mIdx, meld] of melds.entries()) {
       for (let i = 0; i < meld.tiles.length; i++) {
         const faceDown = meld.type === 'ankan' && (i === 0 || i === 3);
         const mTile = this.createTileMesh(meld.tiles[i], {
           scale: meldScale,
           faceDown,
-          isDora: !faceDown && doraSet.has(meld.tiles[i])
+          isDora: !faceDown && doraSet.has(meld.tiles[i]),
+          inspectInfo: !faceDown
+            ? { key: `selfmeld_${mIdx}_${i}_${meld.tiles[i]}`, tileType: meld.tiles[i], source: 'meld', ownerName: me.name, isDora: doraSet.has(meld.tiles[i]) }
+            : null
         });
         mTile.rotation.x = faceDown ? Math.PI / 2 : -Math.PI / 2;
         mTile.position.set(meldX, (TILE_D * meldScale) / 2 + 0.04, 6.95);
@@ -1690,9 +1746,13 @@ export class Mahjong3DScene {
     if (roundSig !== this.lastRoundSig) {
       this.lastRoundSig = roundSig;
       this.diceAnim = 1;
+      this.pinnedInspect = null;
+      this.hoveredInspectKey = null;
+      this.inspectRing.visible = false;
     }
 
     const doraSet = new Set(game.doraTiles || []);
+    this.inspectableMeshes = [];
     this.positionCharactersForViewer(game);
     this.updateCompassCanvas(game);
     this.updateTurnBars(game);
@@ -1735,32 +1795,72 @@ export class Mahjong3DScene {
     return hits.length > 0 ? hits[0].object.userData : null;
   }
 
+  raycastInspectableAt(clientX, clientY) {
+    if (this.inspectableMeshes.length === 0) return null;
+    const dom = this.renderer.domElement;
+    const rect = dom.getBoundingClientRect();
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObjects(this.inspectableMeshes, false);
+    if (hits.length === 0) return null;
+    const obj = hits[0].object;
+    const worldPos = new THREE.Vector3();
+    obj.getWorldPosition(worldPos);
+    return { info: obj.userData.inspectInfo, worldPos };
+  }
+
   bindEvents() {
     const dom = this.renderer.domElement;
     dom.style.touchAction = 'none';
 
+    const cancelActiveDrag = () => {
+      if (!this.dragState) return;
+      this.dragState = null;
+      dom.style.cursor = 'default';
+      this.onDragState({ dragging: false, readyToDiscard: false, tileType: null });
+    };
+
     this._onPointerDown = (e) => {
       if (!this.enabled) return;
       const hit = this.raycastHandAt(e.clientX, e.clientY);
-      if (!hit || !hit.tileId) return;
-      if (hit.disabled && this.sortMode !== 'manual') return;
+      if (hit && hit.tileId) {
+        this.pinnedInspect = null;
+        this.inspectRing.visible = false;
+        if (hit.disabled && this.sortMode !== 'manual') {
+          this.onTileHover(hit.tileType);
+          return;
+        }
+        this.dragState = {
+          pointerId: e.pointerId,
+          tileId: hit.tileId,
+          tileType: hit.tileType,
+          disabled: Boolean(hit.disabled),
+          startX: e.clientX,
+          startY: e.clientY,
+          dx: 0,
+          dy: 0,
+          isDragging: false,
+          readyToDiscard: false
+        };
+        try {
+          dom.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        this.onTileHover(hit.tileType);
+        return;
+      }
 
-      this.dragState = {
-        pointerId: e.pointerId,
-        tileId: hit.tileId,
-        tileType: hit.tileType,
-        disabled: Boolean(hit.disabled),
-        startX: e.clientX,
-        startY: e.clientY,
-        dx: 0,
-        dy: 0,
-        isDragging: false,
-        readyToDiscard: false
-      };
-      try {
-        dom.setPointerCapture(e.pointerId);
-      } catch (_) {}
-      this.onTileHover(hit.tileType);
+      const tableHit = this.raycastInspectableAt(e.clientX, e.clientY);
+      if (tableHit && tableHit.info) {
+        this.pinnedInspect = tableHit.info;
+        this.inspectRing.position.set(tableHit.worldPos.x, Math.max(0.04, tableHit.worldPos.y - 0.12), tableHit.worldPos.z);
+        this.inspectRing.visible = true;
+        this.onTableTileInspect(tableHit.info, true);
+      } else if (this.pinnedInspect) {
+        this.pinnedInspect = null;
+        this.inspectRing.visible = false;
+        this.onTableTileInspect(null, false);
+      }
     };
 
     this._onPointerMove = (e) => {
@@ -1776,7 +1876,6 @@ export class Mahjong3DScene {
           this.dragState.isDragging = true;
         }
         if (this.dragState.isDragging) {
-          // Horizontal swipe in Manual sort mode reorders tiles seamlessly
           if (this.sortMode === 'manual' && Math.abs(dx) > 42 && dy > -36) {
             const dir = dx > 0 ? 1 : -1;
             this.dragState.startX = e.clientX;
@@ -1799,16 +1898,40 @@ export class Mahjong3DScene {
       }
 
       const hit = this.raycastHandAt(e.clientX, e.clientY);
-      if (hit && (!hit.disabled || this.sortMode === 'manual')) {
+      if (hit && hit.tileId) {
+        this.hoveredInspectKey = null;
+        if (!this.pinnedInspect) this.inspectRing.visible = false;
         if (this.hoveredTileId !== hit.tileId) {
           this.hoveredTileId = hit.tileId;
-          dom.style.cursor = 'grab';
+          dom.style.cursor = (!hit.disabled || this.sortMode === 'manual') ? 'grab' : 'pointer';
           this.onTileHover(hit.tileType);
         }
-      } else if (this.hoveredTileId !== null) {
+        return;
+      }
+
+      if (this.hoveredTileId !== null) {
         this.hoveredTileId = null;
-        dom.style.cursor = 'default';
         this.onTileHover(null);
+      }
+
+      const tableHit = this.raycastInspectableAt(e.clientX, e.clientY);
+      if (tableHit && tableHit.info) {
+        if (this.hoveredInspectKey !== tableHit.info.key) {
+          this.hoveredInspectKey = tableHit.info.key;
+          dom.style.cursor = 'pointer';
+          this.inspectRing.position.set(tableHit.worldPos.x, Math.max(0.04, tableHit.worldPos.y - 0.12), tableHit.worldPos.z);
+          this.inspectRing.visible = true;
+          this.onTableTileInspect(tableHit.info, false);
+        }
+      } else if (this.hoveredInspectKey !== null) {
+        this.hoveredInspectKey = null;
+        dom.style.cursor = 'default';
+        if (this.pinnedInspect) {
+          this.onTableTileInspect(this.pinnedInspect, true);
+        } else {
+          this.inspectRing.visible = false;
+          this.onTableTileInspect(null, false);
+        }
       }
     };
 
@@ -1828,6 +1951,9 @@ export class Mahjong3DScene {
       }
     };
 
+    this._onPointerCancel = cancelActiveDrag;
+    this._onWindowBlur = cancelActiveDrag;
+
     this._onResize = () => {
       this.resize();
       if (this.lastGameState) {
@@ -1839,6 +1965,7 @@ export class Mahjong3DScene {
     dom.addEventListener('pointermove', this._onPointerMove);
     dom.addEventListener('pointerup', this._onPointerUp);
     dom.addEventListener('pointercancel', this._onPointerCancel);
+    window.addEventListener('blur', this._onWindowBlur);
     window.addEventListener('resize', this._onResize);
   }
 

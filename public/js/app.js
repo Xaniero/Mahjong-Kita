@@ -437,31 +437,64 @@ function renderLobby(room) {
   renderChatList(el.lobbyChatList, room.chat);
 }
 
-function renderMeldsHTML(melds, size = 'xs') {
+function renderMeldsHTML(melds, size = 'xs', ownerName = '') {
   if (!melds || melds.length === 0) return '';
   return melds.map((meld) => {
     const tilesHtml = meld.tiles.map((t, idx) => {
       const faceDown = meld.type === 'ankan' && (idx === 0 || idx === 3);
-      return createTileHTML(t, { size, back: faceDown, colorblind: state.colorblind, title: faceDown ? 'Tertutup' : getTileNameId(t) });
+      return createTileHTML(t, {
+        size,
+        back: faceDown,
+        colorblind: state.colorblind,
+        inspectHint: faceDown ? '' : (ownerName ? `Grup Terbuka ${ownerName}` : 'Grup Terbuka'),
+        title: faceDown ? 'Tertutup' : getTileNameId(t)
+      });
     }).join('');
     return `<div class="mj-meld-group">${tilesHtml}</div>`;
   }).join('');
 }
 
-function renderRiver(container, discards, doraTiles) {
+function renderRiver(container, discards, doraTiles, ownerName = '') {
   if (!discards || discards.length === 0) {
     container.innerHTML = '';
     return;
   }
   const doraSet = new Set(doraTiles || []);
-  container.innerHTML = discards.map((d) => createTileHTML(d.type, {
-    size: 'xs',
-    dora: doraSet.has(d.type),
-    rotated: d.isRiichiTile,
-    claimed: d.claimed,
-    colorblind: state.colorblind,
-    title: getTileNameId(d.type)
-  })).join('');
+  container.innerHTML = discards.map((d) => {
+    const tags = [];
+    if (ownerName) tags.push(`Buangan ${ownerName}`);
+    else tags.push('Ubin Terbuang');
+    if (d.isRiichiTile) tags.push('Riichi');
+    if (d.claimed) tags.push('Sudah Diambil');
+    if (doraSet.has(d.type)) tags.push('Dora');
+    return createTileHTML(d.type, {
+      size: 'xs',
+      dora: doraSet.has(d.type),
+      rotated: d.isRiichiTile,
+      claimed: d.claimed,
+      colorblind: state.colorblind,
+      inspectHint: tags.join(' • '),
+      title: `${getTileNameId(d.type)} (${tags.join(' • ')})`
+    });
+  }).join('');
+}
+
+function formatTableInspectHint(info) {
+  if (!info) return '';
+  if (info.source === 'dora') return 'Indikator Dora';
+  if (info.source === 'meld') {
+    const parts = [info.ownerName ? `Grup Terbuka ${info.ownerName}` : 'Grup Terbuka'];
+    if (info.isDora) parts.push('Dora');
+    return parts.join(' • ');
+  }
+  if (info.source === 'hand') {
+    return info.ownerName ? `Tangan ${info.ownerName}` : 'Ubin Terbuka';
+  }
+  const parts = [info.ownerName ? `Buangan ${info.ownerName}` : 'Ubin Terbuang'];
+  if (info.isRiichi) parts.push('Riichi');
+  if (info.isClaimed) parts.push('Sudah Diambil');
+  if (info.isDora) parts.push('Dora');
+  return parts.join(' • ');
 }
 
 function updateTileInspector(tileType, extraHint = '') {
@@ -664,6 +697,20 @@ function ensureScene3D() {
           updateTileInspector(null);
         }
       },
+      onTableTileInspect: (info) => {
+        if (info && info.tileType) {
+          state.inspectedTileType = info.tileType;
+          updateTileInspector(info.tileType, formatTableInspectHint(info));
+        } else if (state.selectedTileId && state.room && state.room.game && !state.room.isSpectator) {
+          const me = state.room.game.players[state.room.game.viewerSeat];
+          const sel = (me.hand || []).find((t) => t.id === state.selectedTileId);
+          state.inspectedTileType = sel ? sel.type : null;
+          updateTileInspector(sel ? sel.type : null, 'Dipilih — klik lagi atau tekan Buang');
+        } else {
+          state.inspectedTileType = null;
+          updateTileInspector(null);
+        }
+      },
       onDragState: (dragInfo) => updateDragIndicator(dragInfo)
     });
     if (el.sliderCameraTilt) {
@@ -758,7 +805,7 @@ function renderOpponentSeat(container, player, isTurn) {
       </div>
     </div>
     <div class="mj-opp-tiles">${backs}</div>
-    <div class="mj-opp-melds">${renderMeldsHTML(player.melds, 'xs')}</div>
+    <div class="mj-opp-melds">${renderMeldsHTML(player.melds, 'xs', player.name)}</div>
   `;
 }
 
@@ -852,10 +899,10 @@ function renderGame(room) {
   renderHudSeatPlate(el.hudSeatLeft, game.players[seatLeft], game.turnSeat === seatLeft && game.phase === 'TURN_ACTION');
   renderHudSeatPlate(el.hudSeatRight, game.players[seatRight], game.turnSeat === seatRight && game.phase === 'TURN_ACTION');
 
-  renderRiver(el.discardsTop, game.players[seatTop].discards, game.doraTiles);
-  renderRiver(el.discardsLeft, game.players[seatLeft].discards, game.doraTiles);
-  renderRiver(el.discardsRight, game.players[seatRight].discards, game.doraTiles);
-  renderRiver(el.discardsBottom, me.discards, game.doraTiles);
+  renderRiver(el.discardsTop, game.players[seatTop].discards, game.doraTiles, game.players[seatTop].name);
+  renderRiver(el.discardsLeft, game.players[seatLeft].discards, game.doraTiles, game.players[seatLeft].name);
+  renderRiver(el.discardsRight, game.players[seatRight].discards, game.doraTiles, game.players[seatRight].name);
+  renderRiver(el.discardsBottom, me.discards, game.doraTiles, me.name);
 
   el.compassRoundLabel.textContent = `${game.roundWindName} ${game.roundNumber}`;
   el.compassWallCount.textContent = `Sisa ${game.wallRemaining}`;
@@ -870,7 +917,7 @@ function renderGame(room) {
   if (game.mode === 'riichi' && game.doraIndicators.length > 0) {
     el.compassDoraWrap.classList.remove('hidden');
     el.compassDoraTiles.innerHTML = game.doraIndicators
-      .map((t) => createTileHTML(t, { size: 'xs', colorblind: state.colorblind, title: `Indikator Dora: ${getTileNameId(t)}` }))
+      .map((t) => createTileHTML(t, { size: 'xs', colorblind: state.colorblind, inspectHint: 'Indikator Dora', title: `Indikator Dora: ${getTileNameId(t)}` }))
       .join('');
   } else {
     el.compassDoraWrap.classList.add('hidden');
@@ -964,7 +1011,7 @@ function renderGame(room) {
   syncTimerFromGame(game, isMyTurn, isSpec);
   updateBeginnerCoach(game, me, isMyTurn, isSpec);
   renderSelfHand(game, me, isMyTurn, doraSet, orderedHand, isSpec);
-  el.selfMelds.innerHTML = renderMeldsHTML(me.melds, 'sm');
+  el.selfMelds.innerHTML = renderMeldsHTML(me.melds, 'sm', me.name);
   renderChatList(el.gameChatList, room.chat);
 
   if (!isSpec && state.selectedTileId) {
@@ -1224,8 +1271,9 @@ function renderSelfHand(game, me, isMyTurn, doraSet, orderedHand = null, isSpec 
       : []
   );
 
-  el.selfHand.innerHTML = hand.map((tileObj) => {
-    const isDrawn = me.drawnTileId && tileObj.id === me.drawnTileId;
+  el.selfHand.innerHTML = hand.map((tileObj, idx) => {
+    const isDrawn = Boolean(me.drawnTileId && tileObj.id === me.drawnTileId);
+    const isDrawnAtEnd = isDrawn && idx === hand.length - 1;
     let disabled = !isMyTurn;
     if (isMyTurn && me.isRiichi && me.drawnTileId && tileObj.id !== me.drawnTileId) {
       disabled = true;
@@ -1236,7 +1284,7 @@ function renderSelfHand(game, me, isMyTurn, doraSet, orderedHand = null, isSpec 
     return createTileHTML(tileObj.type, {
       interactive: true,
       tileId: tileObj.id,
-      drawn: isDrawn,
+      drawn: isDrawnAtEnd,
       dora: doraSet.has(tileObj.type),
       selected: state.selectedTileId === tileObj.id,
       riichiCandidate: state.riichiSelectMode && riichiAllowedTypes.has(tileObj.type),
@@ -1844,6 +1892,57 @@ el.selfHand.addEventListener('pointercancel', () => {
   if (hand2DDrag) {
     hand2DDrag.btn.style.transform = '';
     hand2DDrag = null;
+  }
+});
+
+let pinned2DInspect = null;
+const table2DContainer = document.querySelector('.mj-table-2d-fallback');
+function bind2DTileInspect(rootEl) {
+  if (!rootEl) return;
+  rootEl.addEventListener('pointerover', (e) => {
+    const tileEl = e.target.closest('.mj-tile[data-tile-type]:not(.mj-tile-back)');
+    if (!tileEl) return;
+    updateTileInspector(tileEl.dataset.tileType, tileEl.dataset.inspectHint || 'Ubin di Meja');
+  });
+  rootEl.addEventListener('pointerout', (e) => {
+    const tileEl = e.target.closest('.mj-tile[data-tile-type]:not(.mj-tile-back)');
+    if (!tileEl) return;
+    if (pinned2DInspect) {
+      updateTileInspector(pinned2DInspect.type, pinned2DInspect.hint);
+    } else {
+      updateTileInspector(null);
+    }
+  });
+  rootEl.addEventListener('click', (e) => {
+    const tileEl = e.target.closest('.mj-tile[data-tile-type]:not(.mj-tile-back)');
+    if (tileEl) {
+      pinned2DInspect = { type: tileEl.dataset.tileType, hint: tileEl.dataset.inspectHint || 'Ubin di Meja' };
+      updateTileInspector(pinned2DInspect.type, pinned2DInspect.hint);
+    } else if (pinned2DInspect) {
+      pinned2DInspect = null;
+      updateTileInspector(null);
+    }
+  });
+}
+bind2DTileInspect(table2DContainer);
+bind2DTileInspect(el.selfMelds);
+
+el.selfHand.addEventListener('pointerover', (e) => {
+  const btn = e.target.closest('.mj-tile-interactive[data-tile-type]');
+  if (!btn) return;
+  const hint = state.sortMode === 'manual'
+    ? 'Geser atas = buang • Geser kiri/kanan = urutkan'
+    : 'Geser ke atas atau klik 2x untuk buang';
+  updateTileInspector(btn.dataset.tileType, hint);
+});
+
+el.selfHand.addEventListener('pointerout', (e) => {
+  const btn = e.target.closest('.mj-tile-interactive[data-tile-type]');
+  if (!btn) return;
+  if (pinned2DInspect) {
+    updateTileInspector(pinned2DInspect.type, pinned2DInspect.hint);
+  } else {
+    updateTileInspector(null);
   }
 });
 

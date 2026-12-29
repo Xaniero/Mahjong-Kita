@@ -1001,8 +1001,25 @@ body.colorblind-mode .mj-drag-drop.is-ready {
   font-size: 0.82rem;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
   pointer-events: none;
-  z-index: 10;
+  z-index: 22;
   white-space: nowrap;
+}
+
+.mj-river .mj-tile,
+.mj-opp-melds .mj-tile,
+.mj-self-melds .mj-tile,
+.mj-dora-tiles .mj-tile {
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.mj-river .mj-tile:hover,
+.mj-opp-melds .mj-tile:hover,
+.mj-self-melds .mj-tile:hover,
+.mj-dora-tiles .mj-tile:hover {
+  transform: translateY(-3px) scale(1.08);
+  box-shadow: 0 0 0 2px #5ef0c2, 0 6px 14px rgba(0, 0, 0, 0.55);
+  z-index: 5;
 }
 
 .mj-inspector-code {

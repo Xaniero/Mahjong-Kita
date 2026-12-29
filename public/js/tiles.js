@@ -277,6 +277,14 @@ export function createTileHTML(type, options = {}) {
   const attrs = [];
   if (options.tileId) attrs.push(`data-tile-id="${options.tileId}"`);
   if (type) attrs.push(`data-tile-type="${type}"`);
+  if (options.inspectHint) {
+    const safeHint = String(options.inspectHint)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    attrs.push(`data-inspect-hint="${safeHint}"`);
+  }
   if (options.title) attrs.push(`title="${options.title}"`);
 
   if (options.back) {
