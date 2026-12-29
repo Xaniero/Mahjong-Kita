@@ -89,6 +89,16 @@
             </div>
           </div>
 
+          <div class="mj-field">
+            <label for="select-turn-timer">Batas Waktu Giliran &amp; Klaim</label>
+            <select id="select-turn-timer">
+              <option value="15" selected>15 detik giliran / 10 detik klaim (Standar)</option>
+              <option value="20">20 detik giliran / 10 detik klaim (Santai)</option>
+              <option value="30">30 detik giliran / 10 detik klaim (Pemula)</option>
+              <option value="0">Tanpa Batas Waktu</option>
+            </select>
+          </div>
+
           <button type="submit" class="mj-btn mj-btn-primary mj-btn-lg mj-full">Buat Room &amp; Undang Teman</button>
         </form>
 
@@ -160,6 +170,15 @@
                 <option value="0">0 Fan (Bebas)</option>
                 <option value="1">1 Fan (Santai)</option>
                 <option value="3">3 Fan (Standar)</option>
+              </select>
+            </div>
+            <div class="mj-field">
+              <label for="lobby-turn-timer">Waktu Giliran / Klaim</label>
+              <select id="lobby-turn-timer">
+                <option value="15">15 dtk / 10 dtk</option>
+                <option value="20">20 dtk / 10 dtk</option>
+                <option value="30">30 dtk / 10 dtk</option>
+                <option value="0">Tanpa Batas</option>
               </select>
             </div>
           </div>
@@ -325,6 +344,11 @@
           </div>
           <div class="mj-dock-meta">
             <div id="self-plate" class="mj-self-plate"></div>
+            <div id="turn-timer-pill" class="mj-timer-pill hidden" aria-live="off">
+              <span id="turn-timer-label" class="mj-timer-label">Giliran</span>
+              <strong id="turn-timer-sec" class="mj-tabular">15d</strong>
+              <div class="mj-timer-track"><div id="turn-timer-bar" class="mj-timer-fill"></div></div>
+            </div>
             <div id="wait-strip" class="mj-wait-strip hidden"></div>
             <div id="action-bar" class="mj-action-bar hidden"></div>
           </div>

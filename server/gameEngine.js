@@ -21,7 +21,7 @@ const { chooseBotTurnAction, chooseBotClaimAction } = require('./bot');
 
 const DEFAULT_START_POINTS = {
   riichi: 25000,
-  hongkong: 10000
+  hongkong: 20000
 };
 
 class MahjongGameEngine {
@@ -29,6 +29,11 @@ class MahjongGameEngine {
     this.mode = options.mode === 'riichi' ? 'riichi' : 'hongkong';
     this.length = options.length || 'east';
     this.minFan = Number.isInteger(options.minFan) ? options.minFan : 0;
+    this.turnTimeSec = options.turnTimeSec !== undefined ? Number(options.turnTimeSec) : 15;
+    this.claimTimeSec = options.claimTimeSec !== undefined
+      ? Number(options.claimTimeSec)
+      : (this.turnTimeSec > 0 ? 10 : 0);
+    this.timerGraceMs = options.timerGraceMs !== undefined ? Number(options.timerGraceMs) : 1000;
     this.botDelayMs = options.botDelayMs !== undefined ? options.botDelayMs : 650;
     this.onStateChange = options.onStateChange || (() => {});
 
@@ -52,6 +57,8 @@ class MahjongGameEngine {
     this.kanCount = 0;
     this.turnSequence = 0;
     this.botTimer = null;
+    this.actionTimer = null;
+    this.timerMeta = null;
 
     this.players = (options.players || []).map((p, idx) => ({
       seat: idx,
@@ -76,10 +83,74 @@ class MahjongGameEngine {
   }
 
   destroy() {
-    if (this.botTimer) {
-      clearTimeout(this.botTimer);
-      this.botTimer = null;
+    this.clearBotTimer();
+    this.clearActionTimer();
+  }
+
+  clearActionTimer() {
+    if (this.actionTimer) {
+      clearTimeout(this.actionTimer);
+      this.actionTimer = null;
     }
+    this.timerMeta = null;
+  }
+
+  startTurnTimerIfHuman() {
+    this.clearActionTimer();
+    if (this.phase !== 'TURN_ACTION' || this.turnTimeSec <= 0) return;
+    const active = this.players[this.turnSeat];
+    if (!active || active.isBot) return;
+
+    const seq = this.turnSequence;
+    const seat = this.turnSeat;
+    const durationMs = this.turnTimeSec * 1000;
+    this.timerMeta = {
+      type: 'turn',
+      seat,
+      durationSec: this.turnTimeSec,
+      endsAt: Date.now() + durationMs
+    };
+
+    this.actionTimer = setTimeout(() => {
+      if (this.phase !== 'TURN_ACTION' || this.turnSeat !== seat || this.turnSequence !== seq) return;
+      const p = this.players[seat];
+      if (!p || p.hand.length === 0) return;
+      const fallbackTile = p.drawnTile || p.hand[p.hand.length - 1];
+      this.addLog(`Waktu ${p.name} habis — ubin dibuang otomatis.`);
+      this.handleTurnAction(seat, { action: 'discard', tileId: fallbackTile.id });
+    }, durationMs + this.timerGraceMs);
+  }
+
+  startClaimTimerIfHuman() {
+    this.clearActionTimer();
+    if (this.phase !== 'CLAIM_WINDOW' || this.claimTimeSec <= 0) return;
+    let hasHumanPending = false;
+    for (const seat of this.pendingClaims.keys()) {
+      if (!this.players[seat].isBot && !this.claimResponses.has(seat)) {
+        hasHumanPending = true;
+        break;
+      }
+    }
+    if (!hasHumanPending) return;
+
+    const seq = this.turnSequence;
+    const durationMs = this.claimTimeSec * 1000;
+    this.timerMeta = {
+      type: 'claim',
+      seat: -1,
+      durationSec: this.claimTimeSec,
+      endsAt: Date.now() + durationMs
+    };
+
+    this.actionTimer = setTimeout(() => {
+      if (this.phase !== 'CLAIM_WINDOW' || this.turnSequence !== seq) return;
+      for (const seat of Array.from(this.pendingClaims.keys())) {
+        if (this.phase !== 'CLAIM_WINDOW') break;
+        if (!this.claimResponses.has(seat)) {
+          this.handleClaimAction(seat, { action: 'pass' });
+        }
+      }
+    }, durationMs + this.timerGraceMs);
   }
 
   addLog(text) {
@@ -135,9 +206,11 @@ class MahjongGameEngine {
 
     this.turnSeat = this.dealerSeat;
     this.addLog(`Ronde ${WIND_NAMES[this.roundWind]} ${this.roundNumber} dimulai. Dealer: ${this.players[this.dealerSeat].name}.`);
-    this.drawForSeat(this.turnSeat, false);
-    this.emitState();
-    this.scheduleBotIfNeeded();
+    if (this.drawForSeat(this.turnSeat, false)) {
+      this.startTurnTimerIfHuman();
+      this.emitState();
+      this.scheduleBotIfNeeded();
+    }
   }
 
   getDoraIndicators() {
@@ -211,28 +284,31 @@ class MahjongGameEngine {
     const handTypes = player.hand.map((t) => t.type);
     result.canDiscard = true;
 
-    const winTile = player.drawnTile ? player.drawnTile.type : handTypes[handTypes.length - 1];
-    const tsumoEval = evaluateWinningHand(this.mode, handTypes, {
-      openMelds: player.melds,
-      winTile,
-      isTsumo: true,
-      seatWind: player.seatWind,
-      roundWind: this.roundWind,
-      isRiichi: player.isRiichi,
-      isDoubleRiichi: false,
-      isIppatsu: player.ippatsuEligible,
-      isHaitei: this.wall.length === 0,
-      isRinshan: player.lastDrawWasKan,
-      doraIndicators: this.getDoraIndicators(),
-      uraDoraIndicators: this.getUraDoraIndicators(),
-      honba: this.honba,
-      riichiPot: this.riichiPot,
-      minFan: this.minFan
-    });
+    // Tsumo is only legal when the player has actually drawn a tile (never right after Pon/Chi)
+    if (player.drawnTile !== null) {
+      const winTile = player.drawnTile.type;
+      const tsumoEval = evaluateWinningHand(this.mode, handTypes, {
+        openMelds: player.melds,
+        winTile,
+        isTsumo: true,
+        seatWind: player.seatWind,
+        roundWind: this.roundWind,
+        isRiichi: player.isRiichi,
+        isDoubleRiichi: false,
+        isIppatsu: player.ippatsuEligible,
+        isHaitei: this.wall.length === 0,
+        isRinshan: player.lastDrawWasKan,
+        doraIndicators: this.getDoraIndicators(),
+        uraDoraIndicators: this.getUraDoraIndicators(),
+        honba: this.honba,
+        riichiPot: this.riichiPot,
+        minFan: this.minFan
+      });
 
-    if (tsumoEval.valid) {
-      result.canTsumo = true;
-      result.tsumoEval = tsumoEval;
+      if (tsumoEval.valid) {
+        result.canTsumo = true;
+        result.tsumoEval = tsumoEval;
+      }
     }
 
     if (this.kanCount < 4 && this.wall.length >= 2) {
@@ -305,6 +381,7 @@ class MahjongGameEngine {
       this.clearAllIppatsu();
       this.addLog(`${player.name} mendeklarasikan Kan Tertutup (${tileType}).`);
       if (this.drawForSeat(seatIndex, true)) {
+        this.startTurnTimerIfHuman();
         this.emitState();
         this.scheduleBotIfNeeded();
       }
@@ -327,6 +404,7 @@ class MahjongGameEngine {
       this.clearAllIppatsu();
       this.addLog(`${player.name} menambah Kan (${tileType}).`);
       if (this.drawForSeat(seatIndex, true)) {
+        this.startTurnTimerIfHuman();
         this.emitState();
         this.scheduleBotIfNeeded();
       }
@@ -334,6 +412,7 @@ class MahjongGameEngine {
     }
 
     if (payload.action === 'riichi' || payload.action === 'discard') {
+      this.clearActionTimer();
       const isRiichiAction = payload.action === 'riichi';
       const tileIndex = player.hand.findIndex((t) => t.id === payload.tileId);
       if (tileIndex === -1) {
@@ -462,6 +541,7 @@ class MahjongGameEngine {
     }
 
     this.phase = 'CLAIM_WINDOW';
+    this.startClaimTimerIfHuman();
     this.emitState();
     this.scheduleBotIfNeeded();
   }
@@ -514,6 +594,7 @@ class MahjongGameEngine {
 
   resolveClaims() {
     this.clearBotTimer();
+    this.clearActionTimer();
     const discarderSeat = this.lastDiscard.seat;
     const discardTile = this.lastDiscard.tile;
 
@@ -561,12 +642,16 @@ class MahjongGameEngine {
           this.kanCount++;
           this.addLog(`${player.name} mengambil Kan (${discardTile.type}).`);
           if (this.drawForSeat(seat, true)) {
+            this.turnSequence++;
+            this.startTurnTimerIfHuman();
             this.emitState();
             this.scheduleBotIfNeeded();
           }
         } else {
           player.drawnTile = null;
           this.addLog(`${player.name} mengambil Pon (${discardTile.type}).`);
+          this.turnSequence++;
+          this.startTurnTimerIfHuman();
           this.emitState();
           this.scheduleBotIfNeeded();
         }
@@ -596,6 +681,8 @@ class MahjongGameEngine {
         player.drawnTile = null;
         this.phase = 'TURN_ACTION';
         this.addLog(`${player.name} mengambil Chi (${res.chi.tiles.join('-')}).`);
+        this.turnSequence++;
+        this.startTurnTimerIfHuman();
         this.emitState();
         this.scheduleBotIfNeeded();
         return;
@@ -618,6 +705,7 @@ class MahjongGameEngine {
     this.turnSeat = nextSeat;
     this.phase = 'TURN_ACTION';
     if (this.drawForSeat(nextSeat, false)) {
+      this.startTurnTimerIfHuman();
       this.emitState();
       this.scheduleBotIfNeeded();
     }
@@ -625,6 +713,7 @@ class MahjongGameEngine {
 
   applyWin(winnerSeat, loserSeat, evalRes) {
     this.clearBotTimer();
+    this.clearActionTimer();
     this.phase = 'ROUND_END';
     const winner = this.players[winnerSeat];
     const isTsumo = loserSeat === null;
@@ -652,6 +741,7 @@ class MahjongGameEngine {
     }
 
     const wonRiichiPot = this.riichiPot;
+    const honbaBonus = this.mode === 'riichi' ? this.honba * 300 : 0;
     this.riichiPot = 0;
 
     const dealerRetains = winnerSeat === this.dealerSeat;
@@ -667,6 +757,7 @@ class MahjongGameEngine {
       evalRes,
       pointDeltas,
       wonRiichiPot,
+      honbaBonus,
       uraDoraIndicators: winner.isRiichi ? this.getUraDoraIndicators() : [],
       dealerRetains,
       hands: this.players.map((p) => ({
@@ -687,6 +778,7 @@ class MahjongGameEngine {
 
   finishExhaustiveDraw() {
     this.clearBotTimer();
+    this.clearActionTimer();
     this.phase = 'ROUND_END';
 
     const tenpaiSeats = [];
@@ -733,7 +825,7 @@ class MahjongGameEngine {
   }
 
   checkIfMatchEndsAfterRound(dealerRetains) {
-    const anyBankrupt = this.players.some((p) => p.points < 0);
+    const anyBankrupt = this.mode === 'riichi' && this.players.some((p) => p.points < 0);
     let maxRoundsReached = false;
 
     if (this.length === 'single') {
@@ -757,15 +849,18 @@ class MahjongGameEngine {
 
     if (this.roundResult && this.roundResult.isFinalRound) {
       this.phase = 'MATCH_END';
-      const standings = [...this.players]
-        .sort((a, b) => b.points - a.points)
-        .map((p, idx) => ({
-          rank: idx + 1,
-          seat: p.seat,
-          name: p.name,
-          isBot: p.isBot,
-          points: p.points
-        }));
+      const sorted = [...this.players].sort((a, b) => b.points - a.points);
+      if (this.riichiPot > 0 && sorted[0]) {
+        sorted[0].points += this.riichiPot;
+        this.riichiPot = 0;
+      }
+      const standings = sorted.map((p, idx) => ({
+        rank: idx + 1,
+        seat: p.seat,
+        name: p.name,
+        isBot: p.isBot,
+        points: p.points
+      }));
       this.matchResult = { standings };
       this.emitState();
       return { ok: true };
@@ -893,6 +988,17 @@ class MahjongGameEngine {
       myClaimOptions,
       myWaits,
       myFuriten,
+      turnTimeSec: this.turnTimeSec,
+      claimTimeSec: this.claimTimeSec,
+      timer: this.timerMeta
+        ? {
+            type: this.timerMeta.type,
+            seat: this.timerMeta.seat,
+            durationSec: this.timerMeta.durationSec,
+            endsAt: this.timerMeta.endsAt,
+            serverNow: Date.now()
+          }
+        : null,
       roundResult: this.roundResult,
       matchResult: this.matchResult,
       actionLog: this.actionLog.slice(-8),

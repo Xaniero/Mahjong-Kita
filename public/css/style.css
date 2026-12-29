@@ -555,7 +555,7 @@ body.colorblind-mode .mj-delta-neg {
 
 .mj-lobby-settings {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
   margin-bottom: 14px;
 }
@@ -1539,6 +1539,79 @@ body.view-3d .mj-compass {
 .mj-self-plate.is-turn {
   border-color: var(--brass);
   box-shadow: 0 0 14px rgba(217, 180, 94, 0.32);
+}
+
+.mj-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: rgba(16, 40, 34, 0.94);
+  border: 1.5px solid var(--brass);
+  color: var(--ivory-top);
+  font-size: 0.82rem;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+}
+
+.mj-timer-pill strong {
+  font-size: 0.94rem;
+  color: var(--brass);
+  min-width: 28px;
+  text-align: right;
+}
+
+.mj-timer-label {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.mj-timer-track {
+  width: 68px;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.mj-timer-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2ec4b6 0%, #ffd166 100%);
+  transition: width 0.12s linear;
+}
+
+.mj-timer-pill.is-warn {
+  border-color: #ff9f43;
+}
+
+.mj-timer-pill.is-warn strong {
+  color: #ffb961;
+}
+
+.mj-timer-pill.is-warn .mj-timer-fill {
+  background: #ff9f43;
+}
+
+.mj-timer-pill.is-urgent {
+  border-color: #ff5d73;
+  background: rgba(88, 18, 28, 0.94);
+  animation: mjTimerPulse 0.65s ease-in-out infinite alternate;
+}
+
+.mj-timer-pill.is-urgent strong {
+  color: #ff8e9c;
+}
+
+.mj-timer-pill.is-urgent .mj-timer-fill {
+  background: #ff5d73;
+}
+
+@keyframes mjTimerPulse {
+  from { box-shadow: 0 0 8px rgba(255, 93, 115, 0.35); }
+  to { box-shadow: 0 0 20px rgba(255, 93, 115, 0.85); }
 }
 
 .mj-wait-strip {

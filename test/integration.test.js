@@ -70,6 +70,10 @@ async function run() {
     assert.strictEqual(created.ok, true);
     assert.strictEqual(created.roomCode.length, 6);
 
+    const roomObj = roomManager.rooms.get(created.roomCode);
+    assert.strictEqual(roomObj.settings.turnTimeSec, 15, 'Default turn timer harus 15 detik');
+    assert.strictEqual(roomObj.settings.claimTimeSec, 10, 'Default claim timer harus 10 detik');
+
     const joined = roomManager.joinRoom(s2, { playerName: 'Budi', roomCode: created.roomCode });
     assert.strictEqual(joined.ok, true);
     assert.strictEqual(joined.seat, 1);
@@ -128,6 +132,29 @@ async function run() {
     assert.strictEqual(reconn.ok, true);
     assert.strictEqual(reconn.reconnected, true);
     assert.strictEqual(reconn.seat, 1);
+
+    // Verify Turn Timer auto-discard works cleanly
+    const { MahjongGameEngine } = require('../server/gameEngine');
+    const timerEngine = new MahjongGameEngine({
+      mode: 'hongkong',
+      length: 'single',
+      turnTimeSec: 0.08,
+      claimTimeSec: 0.08,
+      timerGraceMs: 20,
+      botDelayMs: 999999,
+      players: [
+        { id: 'h0', name: 'Human', isBot: false, connected: true },
+        { id: 'b1', name: 'Bot1', isBot: true, connected: true },
+        { id: 'b2', name: 'Bot2', isBot: true, connected: true },
+        { id: 'b3', name: 'Bot3', isBot: true, connected: true }
+      ]
+    });
+    timerEngine.startMatch();
+    assert.ok(timerEngine.timerMeta && timerEngine.timerMeta.type === 'turn', 'Timer giliran harus aktif untuk pemain manusia');
+    await new Promise((r) => setTimeout(r, 170));
+    assert.strictEqual(timerEngine.players[0].discards.length, 1, 'Ubin harus otomatis dibuang saat timer giliran habis');
+    timerEngine.destroy();
+    console.log('PASS: Turn Timer 15s / Claim Timer 10s (auto-buang saat waktu habis) berfungsi akurat');
 
     // Cleanup engine timers
     const room = roomManager.rooms.get(created.roomCode);

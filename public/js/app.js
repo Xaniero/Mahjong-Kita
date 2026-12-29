@@ -9,6 +9,7 @@ import {
   playRiichiSlam,
   playDiceRoll,
   playCallChime,
+  playTimerTick,
   playEmotePop,
   playWinFanfare,
   speakCallout
@@ -55,7 +56,12 @@ const state = {
   spectatorPerspective: 0,
   is3D: true,
   scene3d: null,
-  inspectedTileType: null
+  inspectedTileType: null,
+  timerTargetLocalMs: 0,
+  timerDurationSec: 0,
+  timerType: null,
+  timerActiveForMe: false,
+  lastTickSecond: -1
 };
 
 const el = {
@@ -73,6 +79,7 @@ const el = {
   formJoin: document.getElementById('form-join'),
   selectLength: document.getElementById('select-length'),
   selectMinFan: document.getElementById('select-min-fan'),
+  selectTurnTimer: document.getElementById('select-turn-timer'),
   wrapMinFan: document.getElementById('wrap-min-fan'),
   inputRoomCode: document.getElementById('input-room-code'),
   btnJoinSpectate: document.getElementById('btn-join-spectate'),
@@ -89,6 +96,7 @@ const el = {
   lobbyLength: document.getElementById('lobby-length'),
   lobbyMinFan: document.getElementById('lobby-min-fan'),
   lobbyMinFanWrap: document.getElementById('lobby-min-fan-wrap'),
+  lobbyTurnTimer: document.getElementById('lobby-turn-timer'),
   lobbyCharPicker: document.getElementById('lobby-char-picker'),
   lobbySeats: document.getElementById('lobby-seats'),
   lobbySpectatorsBar: document.getElementById('lobby-spectators-bar'),
@@ -149,6 +157,10 @@ const el = {
   beginnerCoachText: document.getElementById('beginner-coach-text'),
   btnOpenGuideInline: document.getElementById('btn-open-guide-inline'),
   selfPlate: document.getElementById('self-plate'),
+  turnTimerPill: document.getElementById('turn-timer-pill'),
+  turnTimerLabel: document.getElementById('turn-timer-label'),
+  turnTimerSec: document.getElementById('turn-timer-sec'),
+  turnTimerBar: document.getElementById('turn-timer-bar'),
   waitStrip: document.getElementById('wait-strip'),
   actionBar: document.getElementById('action-bar'),
   selfHand: document.getElementById('self-hand'),
@@ -334,6 +346,10 @@ function renderLobby(room) {
   el.lobbyMode.value = room.settings.mode;
   el.lobbyLength.value = room.settings.length;
   el.lobbyMinFan.value = String(room.settings.minFan);
+  if (el.lobbyTurnTimer) {
+    el.lobbyTurnTimer.value = String(room.settings.turnTimeSec !== undefined ? room.settings.turnTimeSec : 15);
+    el.lobbyTurnTimer.disabled = !room.isHost;
+  }
   el.lobbyMinFanWrap.classList.toggle('hidden', room.settings.mode !== 'hongkong');
 
   el.lobbyMode.disabled = !room.isHost;
@@ -668,6 +684,55 @@ function renderOpponentSeat(container, player, isTurn) {
   `;
 }
 
+function syncTimerFromGame(game, isMyTurn, isSpec) {
+  if (!game || !game.timer || (game.phase !== 'TURN_ACTION' && game.phase !== 'CLAIM_WINDOW')) {
+    state.timerTargetLocalMs = 0;
+    state.timerDurationSec = 0;
+    state.timerType = null;
+    state.timerActiveForMe = false;
+    state.lastTickSecond = -1;
+    if (el.turnTimerPill) el.turnTimerPill.classList.add('hidden');
+    return;
+  }
+
+  const remainingMs = Math.max(0, game.timer.endsAt - game.timer.serverNow);
+  state.timerTargetLocalMs = Date.now() + remainingMs;
+  state.timerDurationSec = game.timer.durationSec || 15;
+  state.timerType = game.timer.type;
+  state.timerActiveForMe = !isSpec && (
+    (game.timer.type === 'turn' && isMyTurn) ||
+    (game.timer.type === 'claim' && Boolean(game.myClaimOptions))
+  );
+  state.lastTickSecond = -1;
+  refreshTimerDisplay();
+}
+
+function refreshTimerDisplay() {
+  if (!el.turnTimerPill || !state.timerTargetLocalMs || !state.timerDurationSec) return;
+  const remMs = Math.max(0, state.timerTargetLocalMs - Date.now());
+  const remSec = Math.ceil(remMs / 1000);
+  const pct = Math.max(0, Math.min(100, (remMs / (state.timerDurationSec * 1000)) * 100));
+
+  el.turnTimerPill.classList.remove('hidden');
+  el.turnTimerLabel.textContent = state.timerType === 'claim'
+    ? (state.timerActiveForMe ? 'Waktu Klaim' : 'Klaim Lawan')
+    : (state.timerActiveForMe ? 'Giliranmu' : 'Giliran');
+  el.turnTimerSec.textContent = `${remSec}d`;
+  el.turnTimerBar.style.width = `${pct}%`;
+
+  const isUrgent = remSec <= 3;
+  const isWarn = remSec <= 6 && !isUrgent;
+  el.turnTimerPill.classList.toggle('is-urgent', isUrgent);
+  el.turnTimerPill.classList.toggle('is-warn', isWarn);
+
+  if (state.timerActiveForMe && remSec > 0 && remSec <= 3 && remSec !== state.lastTickSecond) {
+    state.lastTickSecond = remSec;
+    playTimerTick(remSec === 1);
+  }
+}
+
+setInterval(refreshTimerDisplay, 120);
+
 function renderGame(room) {
   showScreen('game');
   const game = room.game;
@@ -812,6 +877,7 @@ function renderGame(room) {
   }
 
   renderActionBar(game, me, isMyTurn, isSpec);
+  syncTimerFromGame(game, isMyTurn, isSpec);
   updateBeginnerCoach(game, me, isMyTurn, isSpec);
   renderSelfHand(game, me, isMyTurn, doraSet, orderedHand, isSpec);
   el.selfMelds.innerHTML = renderMeldsHTML(me.melds, 'sm');
@@ -1165,6 +1231,20 @@ function renderRoundOrMatchModal(room) {
     ? `${evalRes.han} Han ${evalRes.fu ? `${evalRes.fu} Fu` : ''} ${evalRes.limitName ? `— ${evalRes.limitName}` : ''}`
     : `${evalRes.han} Fan ${evalRes.limitName ? `(${evalRes.limitName})` : ''}`;
 
+  const bonusRows = [];
+  if (res.honbaBonus > 0) {
+    bonusRows.push(`<div class="mj-yaku-item"><span>Bonus Honba</span><strong>+${res.honbaBonus.toLocaleString('id-ID')} poin</strong></div>`);
+  }
+  if (res.wonRiichiPot > 0) {
+    bonusRows.push(`<div class="mj-yaku-item"><span>Ambil Pot Taruhan Riichi</span><strong>+${res.wonRiichiPot.toLocaleString('id-ID')} poin</strong></div>`);
+  }
+
+  const paymentHint = res.type === 'tsumo' && evalRes.tsumoPayments
+    ? (evalRes.tsumoPayments.dealer === evalRes.tsumoPayments.nonDealer
+      ? `Tsumo: 3 lawan masing-masing bayar ${evalRes.tsumoPayments.nonDealer.toLocaleString('id-ID')} poin`
+      : `Tsumo: Dealer bayar ${evalRes.tsumoPayments.dealer.toLocaleString('id-ID')}, Non-Dealer bayar ${evalRes.tsumoPayments.nonDealer.toLocaleString('id-ID')} × 2`)
+    : `Ron: ${escapeHtml(res.loserName || 'Pembuang')} membayar ${(evalRes.ronPayment || 0).toLocaleString('id-ID')} poin`;
+
   el.roundModalBody.innerHTML = `
     <div class="mj-win-hand-row">
       ${tilesHtml}
@@ -1178,11 +1258,13 @@ function renderRoundOrMatchModal(room) {
           <strong>+${y.han} ${unitLabel}</strong>
         </div>
       `).join('')}
+      ${bonusRows.join('')}
       <div class="mj-yaku-item" style="border:1px solid var(--brass-soft);">
-        <strong>Total Nilai (${summaryText})</strong>
+        <strong>Total Diterima (${summaryText})</strong>
         <strong>+${res.pointDeltas[res.winnerSeat].toLocaleString('id-ID')} poin</strong>
       </div>
     </div>
+    <p class="mj-muted" style="margin:0 0 12px;">${paymentHint}</p>
     <table class="mj-score-table">
       <thead>
         <tr><th>Pemain</th><th>Perubahan</th><th>Total Poin</th></tr>
@@ -1233,8 +1315,9 @@ el.formCreate.addEventListener('submit', (e) => {
   const mode = document.querySelector('input[name="mode"]:checked').value;
   const length = el.selectLength.value;
   const minFan = Number(el.selectMinFan.value);
+  const turnTimeSec = el.selectTurnTimer ? Number(el.selectTurnTimer.value) : 15;
 
-  socket.emit('room:create', { playerName, mode, length, minFan }, (res) => {
+  socket.emit('room:create', { playerName, mode, length, minFan, turnTimeSec }, (res) => {
     if (!res || !res.ok) {
       showHomeError((res && res.error) || 'Gagal membuat room.');
       return;
@@ -1315,7 +1398,8 @@ function updateLobbySettings() {
   socket.emit('room:settings', {
     mode: el.lobbyMode.value,
     length: el.lobbyLength.value,
-    minFan: Number(el.lobbyMinFan.value)
+    minFan: Number(el.lobbyMinFan.value),
+    turnTimeSec: el.lobbyTurnTimer ? Number(el.lobbyTurnTimer.value) : 15
   }, (res) => {
     if (res && !res.ok) showToast(res.error);
   });
@@ -1324,6 +1408,7 @@ function updateLobbySettings() {
 el.lobbyMode.addEventListener('change', updateLobbySettings);
 el.lobbyLength.addEventListener('change', updateLobbySettings);
 el.lobbyMinFan.addEventListener('change', updateLobbySettings);
+if (el.lobbyTurnTimer) el.lobbyTurnTimer.addEventListener('change', updateLobbySettings);
 
 if (el.lobbyCharPicker) {
   el.lobbyCharPicker.addEventListener('click', (e) => {

@@ -146,20 +146,27 @@ function getAllTilesFromSets(pair, allSets) {
 }
 
 function checkWaitType(decomp, winTile) {
-  if (decomp.pair === winTile) return 'tanki';
+  let best = null;
+  const rank = { ryanmen: 4, shanpon: 3, kanchan: 2, penchan: 2, tanki: 1 };
+  const consider = (type) => {
+    if (!best || (rank[type] || 0) > (rank[best] || 0)) best = type;
+  };
+
+  if (decomp.pair === winTile) consider('tanki');
   for (const s of decomp.closedSets) {
     if (s.type === 'chi' && s.tiles.includes(winTile)) {
       const n0 = tileNum(s.tiles[0]);
       const n1 = tileNum(s.tiles[1]);
       const n2 = tileNum(s.tiles[2]);
       const w = tileNum(winTile);
-      if (w === n1) return 'kanchan';
-      if ((w === n2 && n0 === 1) || (w === n0 && n2 === 9)) return 'penchan';
-      return 'ryanmen';
+      if (w === n1) consider('kanchan');
+      else if ((w === n2 && n0 === 1) || (w === n0 && n2 === 9)) consider('penchan');
+      else consider('ryanmen');
+    } else if (s.type === 'pon' && s.tiles[0] === winTile) {
+      consider('shanpon');
     }
-    if (s.type === 'pon' && s.tiles[0] === winTile) return 'shanpon';
   }
-  return 'other';
+  return best || 'other';
 }
 
 function evaluateStandardRiichiDecomp(decomp, ctx) {
@@ -446,6 +453,9 @@ function evaluateRiichiHand(closedTileTypes, ctx) {
     else if (ctx.isRiichi) yaku.push({ name: 'Riichi', han: 1 });
     if (ctx.isIppatsu) yaku.push({ name: 'Ippatsu', han: 1 });
     if (ctx.isTsumo) yaku.push({ name: 'Menzen Tsumo', han: 1 });
+    if (ctx.isHaitei) {
+      yaku.push({ name: ctx.isTsumo ? 'Haitei Raoyue (Ambil Terakhir)' : 'Houtei Raoyui (Buang Terakhir)', han: 1 });
+    }
     if (allTiles.every(isSimple)) yaku.push({ name: 'Tanyao (Tanpa 1, 9, Huruf)', han: 1 });
     if (allTiles.every(isTerminalOrHonor)) yaku.push({ name: 'Honroutou (Semua 1, 9 & Huruf)', han: 2 });
     const numberSuits = new Set(allTiles.filter((t) => !isHonor(t)).map(tileSuit));
@@ -538,12 +548,13 @@ function evaluateHongKongStandardDecomp(decomp, ctx) {
 
   const allChis = allSets.every((s) => s.type === 'chi');
   const allPons = allSets.every((s) => s.type === 'pon' || s.type === 'kan');
-
-  if (allChis) fanList.push({ name: 'Semua Urutan (Ping Hu)', han: 1 });
-  if (allPons) fanList.push({ name: 'Semua Triplet (Dui Dui Hu)', han: 3 });
-
   const seatWindTile = WIND_TILES[ctx.seatWind];
   const roundWindTile = WIND_TILES[ctx.roundWind];
+  const pairIsHonor = isHonor(decomp.pair);
+
+  if (allChis && !pairIsHonor) fanList.push({ name: 'Semua Urutan (Ping Hu)', han: 1 });
+  if (allPons) fanList.push({ name: 'Semua Triplet (Dui Dui Hu)', han: 3 });
+
   const dragonPons = [];
 
   for (const s of allSets) {
@@ -588,21 +599,23 @@ function evaluateHongKongStandardDecomp(decomp, ctx) {
 }
 
 function calculateHongKongPoints(fan, isTsumo) {
-  const cappedFan = Math.min(fan, 10);
-  const table = [500, 1000, 2000, 4000, 6000, 8000, 10000, 12000, 16000, 20000, 24000];
-  const baseWin = table[cappedFan] || 500;
-  const limitName = cappedFan >= 8 ? 'Maksimal (Limit)' : `${fan} Fan`;
+  const cappedFan = Math.min(Math.max(0, fan), 8);
+  const table = [400, 800, 1600, 3200, 4800, 6400, 8000, 9600, 12800];
+  const baseWin = table[cappedFan];
+  const limitName = fan >= 8 ? 'Maksimal (Limit 8+ Fan)' : `${fan} Fan`;
 
   if (isTsumo) {
     const each = Math.ceil((baseWin / 2) / 100) * 100;
     return {
       limitName,
+      baseWin,
       totalWin: each * 3,
       tsumoPayments: { dealer: each, nonDealer: each }
     };
   }
   return {
     limitName,
+    baseWin,
     totalWin: baseWin,
     ronPayment: baseWin
   };
@@ -610,6 +623,8 @@ function calculateHongKongPoints(fan, isTsumo) {
 
 function evaluateHongKongHand(closedTileTypes, ctx) {
   const counts = countTiles(closedTileTypes);
+  const allTiles = [...closedTileTypes];
+  for (const m of ctx.openMelds) allTiles.push(...m.tiles);
   const candidates = [];
 
   if (ctx.openMelds.length === 0 && isKokushiCounts(counts)) {
@@ -622,6 +637,18 @@ function evaluateHongKongHand(closedTileTypes, ctx) {
   if (ctx.openMelds.length === 0 && isChiitoitsuCounts(counts)) {
     const yaku = [{ name: 'Tujuh Pasang (Qi Dui)', han: 4 }];
     if (ctx.isTsumo) yaku.push({ name: 'Ambil Sendiri (Zi Mo)', han: 1 });
+    if (ctx.isHaitei) yaku.push({ name: 'Ubin Terakhir', han: 1 });
+    const numberSuits = new Set(allTiles.filter((t) => !isHonor(t)).map(tileSuit));
+    const hasHonor = allTiles.some(isHonor);
+    if (allTiles.every(isHonor)) {
+      yaku.push({ name: 'Semua Huruf (Zi Yi Se)', han: 10 });
+    } else if (allTiles.every(isTerminalOrHonor)) {
+      yaku.push({ name: 'Semua 1, 9 & Huruf (Hun Yao Jiu)', han: 7 });
+    } else if (numberSuits.size === 1) {
+      yaku.push(hasHonor
+        ? { name: 'Satu Jenis + Huruf (Hun Yi Se)', han: 3 }
+        : { name: 'Satu Jenis Penuh (Qing Yi Se)', han: 7 });
+    }
     candidates.push({ yaku, han: yaku.reduce((s, f) => s + f.han, 0) });
   }
 

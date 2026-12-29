@@ -186,6 +186,22 @@ export function playCallChime(kind = 'pon') {
   });
 }
 
+export function playTimerTick(urgent = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(urgent ? 1040 : 780, now);
+  gain.gain.setValueAtTime((urgent ? 0.14 : 0.08) * masterVolume, now);
+  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.065);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.07);
+}
+
 export function playEmotePop() {
   const ctx = getCtx();
   if (!ctx) return;

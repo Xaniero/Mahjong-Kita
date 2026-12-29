@@ -140,11 +140,62 @@ runTest('Deteksi Furiten, Chi, dan kandidat Riichi berjalan akurat', () => {
   assert.strictEqual(isFuriten(['2s', '5s'], [{ type: '1m' }], true), true);
 });
 
+runTest('Mode Hong Kong menolak Ping Hu jika pasangan berupa Huruf & menghitung skala poin seimbang', () => {
+  const closedHonorPair = ['1m', '2m', '3m', '4p', '5p', '6p', '2s', '3s', '4s', '6s', '7s', '8s', '7z', '7z'];
+  const evalHonorPair = evaluateWinningHand('hongkong', closedHonorPair, {
+    openMelds: [],
+    winTile: '7z',
+    isTsumo: false,
+    seatWind: 1,
+    roundWind: 0,
+    minFan: 0
+  });
+  assert.strictEqual(evalHonorPair.valid, true);
+  assert.strictEqual(evalHonorPair.yaku.some((y) => y.name.includes('Ping Hu')), false);
+  assert.strictEqual(evalHonorPair.ronPayment, 800, '1 Fan Men Qing Ron harus 800 poin');
+
+  const closedChiitoiFlush = ['1m', '1m', '2m', '2m', '3m', '3m', '4m', '4m', '5m', '5m', '6m', '6m', '7m', '7m'];
+  const evalFlush = evaluateWinningHand('hongkong', closedChiitoiFlush, {
+    openMelds: [],
+    winTile: '7m',
+    isTsumo: true,
+    seatWind: 0,
+    roundWind: 0,
+    minFan: 0
+  });
+  assert.strictEqual(evalFlush.valid, true);
+  assert.ok(evalFlush.han >= 12, `Chiitoi Chinitsu Tsumo harus >= 12 Fan, dapat ${evalFlush.han}`);
+  assert.strictEqual(evalFlush.totalWin, 19200, 'Limit 8+ Fan Tsumo harus 6400 x 3 = 19200');
+});
+
+runTest('Tsumo dilarang langsung setelah Pon/Chi (drawnTile === null)', () => {
+  const engine = new MahjongGameEngine({
+    mode: 'hongkong',
+    length: 'single',
+    turnTimeSec: 0,
+    players: [
+      { id: 'p0', name: 'P0', isBot: false, connected: true },
+      { id: 'p1', name: 'P1', isBot: true, connected: true },
+      { id: 'p2', name: 'P2', isBot: true, connected: true },
+      { id: 'p3', name: 'P3', isBot: true, connected: true }
+    ]
+  });
+  engine.phase = 'TURN_ACTION';
+  engine.turnSeat = 0;
+  engine.players[0].melds = [{ type: 'pon', tiles: ['7z', '7z', '7z'], fromSeat: 1 }];
+  engine.players[0].hand = ['1m', '2m', '3m', '4p', '5p', '6p', '2s', '3s', '4s', '9s', '9s'].map((t, i) => ({ id: `t${i}`, type: t }));
+  engine.players[0].drawnTile = null;
+  const actions = engine.getAvailableTurnActions(0);
+  assert.strictEqual(actions.canTsumo, false, 'Tidak boleh Tsumo jika tidak mengambil ubin');
+  engine.destroy();
+});
+
 function simulateFullMatch(mode) {
   const engine = new MahjongGameEngine({
     mode,
     length: 'east',
     minFan: 0,
+    turnTimeSec: 0,
     botDelayMs: 999999,
     players: [
       { id: 'b0', name: 'Bot 0', isBot: true, connected: true },
@@ -155,6 +206,7 @@ function simulateFullMatch(mode) {
   });
 
   engine.startMatch();
+  const expectedTotal = mode === 'riichi' ? 100000 : 80000;
 
   let steps = 0;
   let roundsCompleted = 0;
@@ -190,9 +242,12 @@ function simulateFullMatch(mode) {
 
   engine.destroy();
   assert.strictEqual(engine.phase, 'MATCH_END', `Simulasi ${mode} tidak mencapai MATCH_END dalam ${maxSteps} langkah`);
-  assert.ok(roundsCompleted >= 4 || engine.players.some((p) => p.points < 0), `Terlalu sedikit ronde: ${roundsCompleted}`);
+  assert.ok(roundsCompleted >= 4 || (mode === 'riichi' && engine.players.some((p) => p.points < 0)), `Terlalu sedikit ronde: ${roundsCompleted}`);
   assert.strictEqual(engine.matchResult.standings.length, 4);
-  console.log(`PASS: Simulasi penuh mode ${mode} selesai (${roundsCompleted} ronde, ${steps} langkah)`);
+
+  const finalTotalPoints = engine.players.reduce((sum, p) => sum + p.points, 0) + engine.riichiPot;
+  assert.strictEqual(finalTotalPoints, expectedTotal, `Total poin ${mode} harus terjaga ${expectedTotal}, dapat ${finalTotalPoints}`);
+  console.log(`PASS: Simulasi penuh mode ${mode} selesai & total poin konsisten (${finalTotalPoints} poin, ${roundsCompleted} ronde)`);
 }
 
 simulateFullMatch('hongkong');

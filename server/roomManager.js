@@ -57,11 +57,14 @@ class RoomManager {
     const mode = payload.mode === 'riichi' ? 'riichi' : 'hongkong';
     const length = ['single', 'east', 'south'].includes(payload.length) ? payload.length : 'east';
     const minFan = [0, 1, 3].includes(Number(payload.minFan)) ? Number(payload.minFan) : 0;
+    const rawTurn = payload.turnTimeSec !== undefined ? Number(payload.turnTimeSec) : 15;
+    const turnTimeSec = [0, 15, 20, 30].includes(rawTurn) ? rawTurn : 15;
+    const claimTimeSec = turnTimeSec > 0 ? 10 : 0;
 
     const room = {
       code,
       hostToken: token,
-      settings: { mode, length, minFan },
+      settings: { mode, length, minFan, turnTimeSec, claimTimeSec },
       seats: [
         {
           seat: 0,
@@ -283,6 +286,10 @@ class RoomManager {
     if ([0, 1, 3].includes(Number(payload.minFan))) {
       ctx.room.settings.minFan = Number(payload.minFan);
     }
+    if (payload.turnTimeSec !== undefined && [0, 15, 20, 30].includes(Number(payload.turnTimeSec))) {
+      ctx.room.settings.turnTimeSec = Number(payload.turnTimeSec);
+      ctx.room.settings.claimTimeSec = ctx.room.settings.turnTimeSec > 0 ? 10 : 0;
+    }
     ctx.room.lastActiveAt = Date.now();
     this.broadcastRoom(ctx.room);
     return { ok: true };
@@ -351,6 +358,8 @@ class RoomManager {
       mode: ctx.room.settings.mode,
       length: ctx.room.settings.length,
       minFan: ctx.room.settings.minFan,
+      turnTimeSec: ctx.room.settings.turnTimeSec,
+      claimTimeSec: ctx.room.settings.claimTimeSec,
       players: ctx.room.seats.map((s, idx) => ({
         id: s.token,
         name: s.name,
