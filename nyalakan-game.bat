@@ -34,11 +34,13 @@ if not exist "node_modules\express" (
 )
 
 set "NGROK_EXE="
-where ngrok >nul 2>nul
-if %errorlevel%==0 (
-  set "NGROK_EXE=ngrok"
+if exist "%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" (
+  set "NGROK_EXE=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
 ) else if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe" (
   set "NGROK_EXE=%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe"
+) else (
+  where ngrok >nul 2>nul
+  if %errorlevel%==0 set "NGROK_EXE=ngrok"
 )
 
 set "STATIC_DOMAIN="
@@ -63,11 +65,11 @@ if not "%NGROK_EXE%"=="" (
   if /i "%TUNNEL%"=="True" (
     echo Ngrok Tunnel sudah aktif.
   ) else (
-    echo Menyalakan Ngrok Tunnel ^(region Asia/Singapore^)...
+    echo Menyalakan Ngrok Tunnel ^(routing otomatis server terdekat^)...
     if not "%STATIC_DOMAIN%"=="" (
-      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http --region ap --domain=%STATIC_DOMAIN% 3000"
+      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http 3000 --url https://%STATIC_DOMAIN%"
     ) else (
-      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http --region ap 3000"
+      start "Mahjong Tunnel (Ngrok)" cmd /k ""%NGROK_EXE%" http 3000"
     )
   )
 ) else (
