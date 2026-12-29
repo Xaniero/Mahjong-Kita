@@ -1,0 +1,18 @@
+{
+  "name": "mahjong-multiplayer",
+  "version": "1.0.0",
+  "description": "Multiplayer Mahjong web game supporting Hong Kong Classic and Japanese Riichi modes",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node test/run-tests.js && node test/integration.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1",
+    "three": "^0.188.0"
+  }
+}

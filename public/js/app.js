@@ -1,0 +1,1806 @@
+import { createTileHTML, getTileNameId, getTileDetailInfo } from './tiles.js';
+import { Mahjong3DScene, CHARACTER_ROSTER, getCharacterPreset } from './scene3d.js';
+import {
+  setSoundConfig,
+  getSoundConfig,
+  playTileClick,
+  playTileDraw,
+  playTileDiscard,
+  playRiichiSlam,
+  playDiceRoll,
+  playCallChime,
+  playEmotePop,
+  playWinFanfare,
+  speakCallout
+} from './sound.js';
+
+const SESSION_KEY = 'mahjong_session_v1';
+const PREFS_KEY = 'mahjong_prefs_v1';
+const WIND_LABELS = ['Timur', 'Selatan', 'Barat', 'Utara'];
+const WIND_KANJI = ['東', '南', '西', '北'];
+const TILE_SORT_ORDER = [
+  '1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m',
+  '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p',
+  '1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s',
+  '1z', '2z', '3z', '4z', '5z', '6z', '7z'
+];
+const TILE_RANK = Object.fromEntries(TILE_SORT_ORDER.map((t, i) => [t, i]));
+
+const ACTION_ICONS = {
+  win: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  riichi: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  claim: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg>',
+  discard: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>',
+  pass: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+};
+
+const socket = window.io();
+
+const state = {
+  room: null,
+  selectedTileId: null,
+  riichiSelectMode: false,
+  chatOpen: false,
+  unreadChat: 0,
+  lastChatCount: 0,
+  lastDiscardKey: null,
+  lastPhase: null,
+  lastLogId: null,
+  lastRoundKey: null,
+  lastDrawnId: null,
+  showLabels: true,
+  colorblind: false,
+  sortMode: 'auto',
+  manualOrder: [],
+  spectatorPerspective: 0,
+  is3D: true,
+  scene3d: null,
+  inspectedTileType: null
+};
+
+const el = {
+  screenHome: document.getElementById('screen-home'),
+  screenLobby: document.getElementById('screen-lobby'),
+  screenGame: document.getElementById('screen-game'),
+  reconnectBanner: document.getElementById('reconnect-banner'),
+  reconnectDesc: document.getElementById('reconnect-desc'),
+  btnReconnect: document.getElementById('btn-reconnect'),
+  btnDismissReconnect: document.getElementById('btn-dismiss-reconnect'),
+  inputPlayerName: document.getElementById('input-player-name'),
+  tabCreate: document.getElementById('tab-create'),
+  tabJoin: document.getElementById('tab-join'),
+  formCreate: document.getElementById('form-create'),
+  formJoin: document.getElementById('form-join'),
+  selectLength: document.getElementById('select-length'),
+  selectMinFan: document.getElementById('select-min-fan'),
+  wrapMinFan: document.getElementById('wrap-min-fan'),
+  inputRoomCode: document.getElementById('input-room-code'),
+  btnJoinSpectate: document.getElementById('btn-join-spectate'),
+  homeError: document.getElementById('home-error'),
+  homeSpectateOffer: document.getElementById('home-spectate-offer'),
+  btnOfferSpectate: document.getElementById('btn-offer-spectate'),
+  btnHomeGuide: document.getElementById('btn-home-guide'),
+
+  lobbyRoomCode: document.getElementById('lobby-room-code'),
+  btnCopyLink: document.getElementById('btn-copy-link'),
+  btnCopyCode: document.getElementById('btn-copy-code'),
+  btnLeaveLobby: document.getElementById('btn-leave-lobby'),
+  lobbyMode: document.getElementById('lobby-mode'),
+  lobbyLength: document.getElementById('lobby-length'),
+  lobbyMinFan: document.getElementById('lobby-min-fan'),
+  lobbyMinFanWrap: document.getElementById('lobby-min-fan-wrap'),
+  lobbyCharPicker: document.getElementById('lobby-char-picker'),
+  lobbySeats: document.getElementById('lobby-seats'),
+  lobbySpectatorsBar: document.getElementById('lobby-spectators-bar'),
+  btnStartGame: document.getElementById('btn-start-game'),
+  lobbyStartHint: document.getElementById('lobby-start-hint'),
+  lobbyChatList: document.getElementById('lobby-chat-list'),
+  lobbyChatForm: document.getElementById('lobby-chat-form'),
+  lobbyChatInput: document.getElementById('lobby-chat-input'),
+
+  topRoomCode: document.getElementById('top-room-code'),
+  topModeBadge: document.getElementById('top-mode-badge'),
+  topSpectatorBadge: document.getElementById('top-spectator-badge'),
+  btnTopCopy: document.getElementById('btn-top-copy'),
+  btnToggle3D: document.getElementById('btn-toggle-3d'),
+  btnToggleSort: document.getElementById('btn-toggle-sort'),
+  btnSortNow: document.getElementById('btn-sort-now'),
+  btnToggleLabels: document.getElementById('btn-toggle-labels'),
+  btnToggleColorblind: document.getElementById('btn-toggle-colorblind'),
+  btnToggleSound: document.getElementById('btn-toggle-sound'),
+  btnToggleEmote: document.getElementById('btn-toggle-emote'),
+  btnGameGuide: document.getElementById('btn-game-guide'),
+  btnToggleChat: document.getElementById('btn-toggle-chat'),
+  chatUnreadDot: document.getElementById('chat-unread-dot'),
+  btnLeaveGame: document.getElementById('btn-leave-game'),
+
+  seatTop: document.getElementById('seat-top'),
+  seatLeft: document.getElementById('seat-left'),
+  seatRight: document.getElementById('seat-right'),
+  webglMount: document.getElementById('webgl-canvas-mount'),
+  hudSeatTop: document.getElementById('hud-seat-top'),
+  hudSeatLeft: document.getElementById('hud-seat-left'),
+  hudSeatRight: document.getElementById('hud-seat-right'),
+  bubbleTop: document.getElementById('bubble-top'),
+  bubbleLeft: document.getElementById('bubble-left'),
+  bubbleRight: document.getElementById('bubble-right'),
+  bubbleBottom: document.getElementById('bubble-bottom'),
+  hudTicker: document.getElementById('hud-ticker'),
+  sliderCameraTilt: document.getElementById('slider-camera-tilt'),
+  hudDragDrop: document.getElementById('hud-drag-drop'),
+  hudDragText: document.getElementById('hud-drag-text'),
+  hudHoverTile: document.getElementById('hud-hover-tile'),
+  hudCallBanner: document.getElementById('hud-call-banner'),
+  hudCallWord: document.getElementById('hud-call-word'),
+  hudCallSub: document.getElementById('hud-call-sub'),
+  discardsTop: document.getElementById('discards-top'),
+  discardsLeft: document.getElementById('discards-left'),
+  discardsRight: document.getElementById('discards-right'),
+  discardsBottom: document.getElementById('discards-bottom'),
+  compassPlinth: document.getElementById('compass-plinth'),
+  compassRoundLabel: document.getElementById('compass-round-label'),
+  compassWallCount: document.getElementById('compass-wall-count'),
+  compassDoraWrap: document.getElementById('compass-dora-wrap'),
+  compassDoraTiles: document.getElementById('compass-dora-tiles'),
+  compassHonba: document.getElementById('compass-honba'),
+  compassRiichiPot: document.getElementById('compass-riichi-pot'),
+  compassScores: document.getElementById('compass-scores'),
+  tableTicker: document.getElementById('table-ticker'),
+  beginnerCoachText: document.getElementById('beginner-coach-text'),
+  btnOpenGuideInline: document.getElementById('btn-open-guide-inline'),
+  selfPlate: document.getElementById('self-plate'),
+  waitStrip: document.getElementById('wait-strip'),
+  actionBar: document.getElementById('action-bar'),
+  selfHand: document.getElementById('self-hand'),
+  selfMelds: document.getElementById('self-melds'),
+
+  audioPopover: document.getElementById('audio-popover'),
+  btnCloseAudio: document.getElementById('btn-close-audio'),
+  sliderVolume: document.getElementById('slider-volume'),
+  labelVolumePct: document.getElementById('label-volume-pct'),
+  chkSfx: document.getElementById('chk-sfx'),
+  chkVoice: document.getElementById('chk-voice'),
+  btnTestAudio: document.getElementById('btn-test-audio'),
+
+  emotePopover: document.getElementById('emote-popover'),
+  btnCloseEmote: document.getElementById('btn-close-emote'),
+
+  gameChatDrawer: document.getElementById('game-chat-drawer'),
+  btnCloseChat: document.getElementById('btn-close-chat'),
+  gameChatList: document.getElementById('game-chat-list'),
+  gameChatForm: document.getElementById('game-chat-form'),
+  gameChatInput: document.getElementById('game-chat-input'),
+
+  modalRound: document.getElementById('modal-round'),
+  roundModalTitle: document.getElementById('round-modal-title'),
+  roundModalBadge: document.getElementById('round-modal-badge'),
+  roundModalBody: document.getElementById('round-modal-body'),
+  btnNextRound: document.getElementById('btn-next-round'),
+  btnBackLobby: document.getElementById('btn-back-lobby'),
+
+  modalGuide: document.getElementById('modal-guide'),
+  btnCloseGuide: document.getElementById('btn-close-guide'),
+  guideTabButtons: document.getElementById('guide-tab-buttons'),
+  guideTabKanji: document.getElementById('guide-tab-kanji'),
+  guideTabRules: document.getElementById('guide-tab-rules'),
+  guidePanelButtons: document.getElementById('guide-panel-buttons'),
+  guidePanelKanji: document.getElementById('guide-panel-kanji'),
+  guidePanelRules: document.getElementById('guide-panel-rules'),
+  kanjiCheatManzu: document.getElementById('kanji-cheat-manzu'),
+  kanjiCheatHonors: document.getElementById('kanji-cheat-honors'),
+  toast: document.getElementById('toast')
+};
+
+function getCharacterAvatarSVG(characterOrSeat, fallbackSeat = 0) {
+  const char = typeof characterOrSeat === 'string'
+    ? getCharacterPreset(characterOrSeat, fallbackSeat)
+    : CHARACTER_ROSTER[characterOrSeat % 4];
+  if (char.id === 'kitsune') {
+    return `<svg viewBox="0 0 40 40"><polygon points="9,15 13,4 18,13" fill="#ff8c42"/><polygon points="31,15 27,4 22,13" fill="#ff8c42"/><circle cx="20" cy="22" r="12" fill="#ff8c42"/><ellipse cx="20" cy="26" rx="8" ry="6" fill="#fff4dc"/><circle cx="15.5" cy="20" r="2" fill="#17191c"/><circle cx="24.5" cy="20" r="2" fill="#17191c"/><polygon points="18,24 22,24 20,26.5" fill="#17191c"/></svg>`;
+  }
+  if (char.id === 'panda') {
+    return `<svg viewBox="0 0 40 40"><circle cx="11" cy="11" r="5" fill="#23282d"/><circle cx="29" cy="11" r="5" fill="#23282d"/><circle cx="20" cy="22" r="12.5" fill="#f7f5f0"/><ellipse cx="14.8" cy="20.5" rx="3.4" ry="4" fill="#23282d"/><ellipse cx="25.2" cy="20.5" rx="3.4" ry="4" fill="#23282d"/><circle cx="15.2" cy="19.8" r="1.2" fill="#ffffff"/><circle cx="24.8" cy="19.8" r="1.2" fill="#ffffff"/><ellipse cx="20" cy="25.5" rx="2.4" ry="1.6" fill="#23282d"/></svg>`;
+  }
+  if (char.id === 'neko') {
+    return `<svg viewBox="0 0 40 40"><polygon points="9,16 12,5 18,13" fill="#fff7e8"/><polygon points="31,16 28,5 22,13" fill="#fff7e8"/><polygon points="11,14 13,8 16,13" fill="#e63946"/><polygon points="29,14 27,8 24,13" fill="#e63946"/><circle cx="20" cy="22" r="12" fill="#fff7e8"/><circle cx="15.5" cy="20.5" r="2" fill="#17191c"/><circle cx="24.5" cy="20.5" r="2" fill="#17191c"/><circle cx="20" cy="24.5" r="1.6" fill="#ff7b9c"/><circle cx="20" cy="34" r="3" fill="#ffd166"/></svg>`;
+  }
+  return `<svg viewBox="0 0 40 40"><polygon points="12,13 10,3 17,11" fill="#ffd166"/><polygon points="28,13 30,3 23,11" fill="#ffd166"/><circle cx="20" cy="22" r="12" fill="#27b887"/><ellipse cx="20" cy="26" rx="7.5" ry="5.5" fill="#d9fff0"/><circle cx="15.5" cy="20" r="2" fill="#17191c"/><circle cx="24.5" cy="20" r="2" fill="#17191c"/><polygon points="20,12 22.5,15.5 20,18 17.5,15.5" fill="#c77dff"/></svg>`;
+}
+
+let callBannerTimer = null;
+function showCallBanner(word, sub, color = '#ffd166') {
+  if (!el.hudCallBanner) return;
+  el.hudCallWord.textContent = word;
+  el.hudCallSub.textContent = sub || '';
+  el.hudCallBanner.style.setProperty('--call-color', color);
+  el.hudCallBanner.classList.add('hidden');
+  void el.hudCallBanner.offsetWidth;
+  el.hudCallBanner.classList.remove('hidden');
+  clearTimeout(callBannerTimer);
+  callBannerTimer = setTimeout(() => {
+    el.hudCallBanner.classList.add('hidden');
+  }, 1250);
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 2600);
+}
+
+function showHomeError(msg, canSpectate = false) {
+  if (!msg) {
+    el.homeError.classList.add('hidden');
+    el.homeError.textContent = '';
+    if (el.homeSpectateOffer) el.homeSpectateOffer.classList.add('hidden');
+    return;
+  }
+  el.homeError.textContent = msg;
+  el.homeError.classList.remove('hidden');
+  if (el.homeSpectateOffer) {
+    el.homeSpectateOffer.classList.toggle('hidden', !canSpectate);
+  }
+}
+
+function saveSession(data) {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+  } catch (_) {}
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function clearSession() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch (_) {}
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function switchTab(tab) {
+  const isCreate = tab === 'create';
+  el.tabCreate.classList.toggle('active', isCreate);
+  el.tabCreate.setAttribute('aria-selected', String(isCreate));
+  el.tabJoin.classList.toggle('active', !isCreate);
+  el.tabJoin.setAttribute('aria-selected', String(!isCreate));
+  el.formCreate.classList.toggle('hidden', !isCreate);
+  el.formJoin.classList.toggle('hidden', isCreate);
+  showHomeError('');
+}
+
+function getInviteLink(roomCode) {
+  const url = new URL(window.location.href);
+  url.search = `?room=${encodeURIComponent(roomCode)}`;
+  return url.toString();
+}
+
+async function copyText(text, okMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(okMsg);
+  } catch (_) {
+    const input = document.createElement('input');
+    input.value = text;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    input.remove();
+    showToast(okMsg);
+  }
+}
+
+function showScreen(name) {
+  el.screenHome.classList.toggle('hidden', name !== 'home');
+  el.screenLobby.classList.toggle('hidden', name !== 'lobby');
+  el.screenGame.classList.toggle('hidden', name !== 'game');
+}
+
+function renderChatList(container, messages) {
+  if (!messages || messages.length === 0) {
+    container.innerHTML = '<p class="mj-muted">Belum ada pesan. Sapa temanmu di sini.</p>';
+    return;
+  }
+  container.innerHTML = messages.map((m) => `
+    <div class="mj-chat-msg">
+      <div class="mj-chat-msg-head">
+        <strong>${escapeHtml(m.sender)}</strong>
+        <span>${escapeHtml(m.time)}</span>
+      </div>
+      <div class="mj-chat-msg-body">${escapeHtml(m.text)}</div>
+    </div>
+  `).join('');
+  container.scrollTop = container.scrollHeight;
+}
+
+function renderLobby(room) {
+  showScreen('lobby');
+  el.lobbyRoomCode.textContent = room.roomCode;
+  el.lobbyMode.value = room.settings.mode;
+  el.lobbyLength.value = room.settings.length;
+  el.lobbyMinFan.value = String(room.settings.minFan);
+  el.lobbyMinFanWrap.classList.toggle('hidden', room.settings.mode !== 'hongkong');
+
+  el.lobbyMode.disabled = !room.isHost;
+  el.lobbyLength.disabled = !room.isHost;
+  el.lobbyMinFan.disabled = !room.isHost;
+  el.btnStartGame.disabled = !room.isHost;
+  el.btnStartGame.textContent = room.isHost ? 'Mulai Permainan' : 'Menunggu Host Memulai...';
+
+  const mySeatObj = room.isSpectator ? null : room.seats[room.mySeat];
+  const myCharId = (mySeatObj && mySeatObj.characterId) || CHARACTER_ROSTER[Math.max(0, room.mySeat) % 4].id;
+  if (el.lobbyCharPicker) {
+    const pickerSection = el.lobbyCharPicker.closest('.mj-char-picker-section');
+    if (pickerSection) pickerSection.classList.toggle('hidden', Boolean(room.isSpectator));
+    el.lobbyCharPicker.innerHTML = CHARACTER_ROSTER.map((char) => `
+      <button type="button" class="mj-char-option ${char.id === myCharId ? 'is-picked' : ''}" data-pick-char="${char.id}" style="--seat-accent:${char.accent};">
+        <div class="mj-avatar-badge" style="--seat-accent:${char.accent};">${getCharacterAvatarSVG(char.id)}</div>
+        <span>${char.name}</span>
+      </button>
+    `).join('');
+  }
+
+  if (el.lobbySpectatorsBar) {
+    const specs = room.spectators || [];
+    if (specs.length > 0 || room.isSpectator) {
+      el.lobbySpectatorsBar.classList.remove('hidden');
+      const names = specs.map((s) => escapeHtml(s.name)).join(', ');
+      el.lobbySpectatorsBar.innerHTML = `<strong>Penonton (${specs.length}):</strong> ${names || 'Kamu berada dalam mode penonton'}`;
+    } else {
+      el.lobbySpectatorsBar.classList.add('hidden');
+    }
+  }
+
+  el.lobbySeats.innerHTML = room.seats.map((seatObj, idx) => {
+    const isSelf = idx === room.mySeat;
+    const char = getCharacterPreset(seatObj && seatObj.characterId, idx);
+    if (!seatObj) {
+      return `
+        <div class="mj-seat-card">
+          <div class="mj-seat-info">
+            <div class="mj-avatar-badge" style="--seat-accent:${char.accent};" title="${char.name}">${getCharacterAvatarSVG(char.id)}</div>
+            <div>
+              <div class="mj-seat-name">Kursi Kosong</div>
+              <div class="mj-seat-meta">${WIND_KANJI[idx]} Angin ${WIND_LABELS[idx]} • ${char.name}</div>
+            </div>
+          </div>
+          ${room.isHost
+            ? `<button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-toggle-bot="${idx}">+ Bot</button>`
+            : '<span class="mj-seat-meta">Terbuka</span>'}
+        </div>
+      `;
+    }
+
+    const status = seatObj.isBot
+      ? 'Bot AI'
+      : (seatObj.isHost ? 'Host' : (seatObj.connected ? 'Terhubung' : 'Terputus'));
+    return `
+      <div class="mj-seat-card ${isSelf ? 'is-self' : ''}" style="border-color:${isSelf ? char.accent : ''};">
+        <div class="mj-seat-info">
+          <div class="mj-avatar-badge" style="--seat-accent:${char.accent};" title="${char.name}">${getCharacterAvatarSVG(char.id)}</div>
+          <div>
+            <div class="mj-seat-name">${escapeHtml(seatObj.name)}${isSelf ? ' (Kamu)' : ''}</div>
+            <div class="mj-seat-meta">${WIND_KANJI[idx]} ${WIND_LABELS[idx]} • ${char.name} • ${status}</div>
+          </div>
+        </div>
+        ${room.isHost && seatObj.isBot
+          ? `<button type="button" class="mj-btn mj-btn-ghost mj-btn-xs" data-toggle-bot="${idx}">Hapus Bot</button>`
+          : ''}
+      </div>
+    `;
+  }).join('');
+
+  renderChatList(el.lobbyChatList, room.chat);
+}
+
+function renderMeldsHTML(melds, size = 'xs') {
+  if (!melds || melds.length === 0) return '';
+  return melds.map((meld) => {
+    const tilesHtml = meld.tiles.map((t, idx) => {
+      const faceDown = meld.type === 'ankan' && (idx === 0 || idx === 3);
+      return createTileHTML(t, { size, back: faceDown, colorblind: state.colorblind, title: faceDown ? 'Tertutup' : getTileNameId(t) });
+    }).join('');
+    return `<div class="mj-meld-group">${tilesHtml}</div>`;
+  }).join('');
+}
+
+function renderRiver(container, discards, doraTiles) {
+  if (!discards || discards.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+  const doraSet = new Set(doraTiles || []);
+  container.innerHTML = discards.map((d) => createTileHTML(d.type, {
+    size: 'xs',
+    dora: doraSet.has(d.type),
+    rotated: d.isRiichiTile,
+    claimed: d.claimed,
+    colorblind: state.colorblind,
+    title: getTileNameId(d.type)
+  })).join('');
+}
+
+function updateTileInspector(tileType, extraHint = '') {
+  if (!el.hudHoverTile) return;
+  if (!tileType) {
+    el.hudHoverTile.classList.add('hidden');
+    return;
+  }
+  const info = getTileDetailInfo(tileType);
+  el.hudHoverTile.innerHTML = `
+    <span class="mj-inspector-code">${info.short}</span>
+    <span class="mj-inspector-kanji">${info.kanji}</span>
+    <strong>${escapeHtml(info.title)}</strong>
+    ${extraHint ? `<span class="mj-inspector-sub">• ${escapeHtml(extraHint)}</span>` : ''}
+  `;
+  el.hudHoverTile.classList.remove('hidden');
+}
+
+function updateDragIndicator({ dragging, readyToDiscard, tileType }) {
+  if (!el.hudDragDrop) return;
+  if (!dragging) {
+    el.hudDragDrop.classList.add('hidden');
+    el.hudDragDrop.classList.remove('is-ready');
+    return;
+  }
+  const info = tileType ? getTileDetailInfo(tileType) : null;
+  el.hudDragDrop.classList.remove('hidden');
+  el.hudDragDrop.classList.toggle('is-ready', Boolean(readyToDiscard));
+  el.hudDragText.textContent = readyToDiscard
+    ? `Lepas sekarang untuk buang ${info ? info.title : 'ubin ini'}`
+    : `Geser lebih tinggi untuk membuang ${info ? info.short : 'ubin'}`;
+}
+
+function renderKanjiCheatSheet() {
+  if (!el.kanjiCheatManzu || !el.kanjiCheatHonors) return;
+  const manzu = ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m'];
+  const honors = ['1z', '2z', '3z', '4z', '5z', '6z', '7z'];
+  const makeCard = (t) => {
+    const info = getTileDetailInfo(t);
+    return `
+      <div class="mj-kanji-item">
+        ${createTileHTML(t, { size: 'sm', colorblind: state.colorblind })}
+        <div class="mj-kanji-meta">
+          <strong>${info.short} (${info.kanji})</strong>
+          <span>${escapeHtml(info.title.replace(' — Karakter (Manzu)', ''))}</span>
+        </div>
+      </div>
+    `;
+  };
+  el.kanjiCheatManzu.innerHTML = manzu.map(makeCard).join('');
+  el.kanjiCheatHonors.innerHTML = honors.map(makeCard).join('');
+}
+
+function savePrefs() {
+  try {
+    const audio = getSoundConfig();
+    localStorage.setItem(PREFS_KEY, JSON.stringify({
+      colorblind: state.colorblind,
+      showLabels: state.showLabels,
+      sfxEnabled: audio.sfxEnabled,
+      voiceEnabled: audio.voiceEnabled,
+      volume: audio.volume
+    }));
+  } catch (_) {}
+}
+
+function getOrderedSelfHand(me) {
+  const raw = me.hand || [];
+  if (state.sortMode === 'auto') {
+    const drawnId = me.drawnTileId;
+    const base = raw.filter((t) => t.id !== drawnId).sort((a, b) => (TILE_RANK[a.type] || 0) - (TILE_RANK[b.type] || 0));
+    const drawn = raw.find((t) => t.id === drawnId);
+    return drawn ? [...base, drawn] : base;
+  }
+
+  const byId = new Map(raw.map((t) => [t.id, t]));
+  const kept = [];
+  for (const id of state.manualOrder) {
+    if (byId.has(id)) {
+      kept.push(byId.get(id));
+      byId.delete(id);
+    }
+  }
+  const rest = Array.from(byId.values());
+  const combined = [...kept, ...rest];
+  state.manualOrder = combined.map((t) => t.id);
+  return combined;
+}
+
+function reorderHandTile(tileId, direction) {
+  if (!state.room || !state.room.game || state.room.isSpectator) return;
+  const me = state.room.game.players[state.room.game.viewerSeat];
+  const ordered = getOrderedSelfHand(me);
+  const idx = ordered.findIndex((t) => t.id === tileId);
+  const nextIdx = idx + direction;
+  if (idx < 0 || nextIdx < 0 || nextIdx >= ordered.length) return;
+  [ordered[idx], ordered[nextIdx]] = [ordered[nextIdx], ordered[idx]];
+  state.manualOrder = ordered.map((t) => t.id);
+  playTileClick();
+  renderGame(state.room);
+}
+
+function sortManualHandNow() {
+  if (!state.room || !state.room.game || state.room.isSpectator) return;
+  const me = state.room.game.players[state.room.game.viewerSeat];
+  const raw = me.hand || [];
+  const drawnId = me.drawnTileId;
+  const sorted = raw.filter((t) => t.id !== drawnId).sort((a, b) => (TILE_RANK[a.type] || 0) - (TILE_RANK[b.type] || 0));
+  const drawn = raw.find((t) => t.id === drawnId);
+  const finalList = drawn ? [...sorted, drawn] : sorted;
+  state.manualOrder = finalList.map((t) => t.id);
+  playTileClick();
+  renderGame(state.room);
+}
+
+function ensureScene3D() {
+  if (state.scene3d || !state.is3D || !el.webglMount) return state.scene3d;
+  try {
+    state.scene3d = new Mahjong3DScene(el.webglMount, {
+      onTileSelect: (tileId) => handlePlayerTileClick(tileId),
+      onTileDiscard: (tileId) => submitDiscard(tileId),
+      onTileReorder: (tileId, dir) => reorderHandTile(tileId, dir),
+      onTileHover: (tileType) => {
+        state.inspectedTileType = tileType;
+        if (tileType) {
+          const hint = state.sortMode === 'manual'
+            ? 'Geser atas = buang • Geser kiri/kanan = urutkan'
+            : 'Geser ke atas atau klik 2x untuk buang';
+          updateTileInspector(tileType, hint);
+        } else if (state.selectedTileId && state.room && state.room.game && !state.room.isSpectator) {
+          const me = state.room.game.players[state.room.game.viewerSeat];
+          const sel = (me.hand || []).find((t) => t.id === state.selectedTileId);
+          updateTileInspector(sel ? sel.type : null, 'Dipilih — klik lagi atau tekan Buang');
+        } else {
+          updateTileInspector(null);
+        }
+      },
+      onDragState: (dragInfo) => updateDragIndicator(dragInfo)
+    });
+    if (el.sliderCameraTilt) {
+      state.scene3d.setTilt(Number(el.sliderCameraTilt.value) || 46);
+    }
+    requestAnimationFrame(() => {
+      if (state.scene3d) state.scene3d.resize();
+    });
+  } catch (err) {
+    console.warn('WebGL 3D tidak tersedia, beralih ke mode 2D:', err);
+    state.is3D = false;
+    document.body.classList.remove('view-3d');
+    document.body.classList.add('view-2d');
+    el.btnToggle3D.classList.remove('active');
+    el.btnToggle3D.querySelector('span').textContent = 'Tampilan: 2D';
+  }
+  return state.scene3d;
+}
+
+function renderHudSeatPlate(container, player, isTurn) {
+  if (!container) return;
+  const isDealer = player.seatWind === 0;
+  const char = getCharacterPreset(player.characterId, player.seat);
+  container.innerHTML = `
+    <div class="mj-plate ${isTurn ? 'is-turn' : ''}" style="--seat-accent:${char.accent};">
+      <div class="mj-avatar-badge" title="${char.name}">${getCharacterAvatarSVG(char.id)}</div>
+      <div class="mj-plate-content">
+        <div class="mj-plate-top">
+          <span class="mj-plate-name">${escapeHtml(player.name)}</span>
+          <span class="mj-wind-pill ${isDealer ? 'is-dealer' : ''}">${player.seatWindShort}</span>
+        </div>
+        <div class="mj-plate-sub">
+          <span class="mj-tabular">${player.points.toLocaleString('id-ID')}</span>
+          ${player.isRiichi ? '<span class="mj-riichi-tag">RIICHI</span>' : `<span>${player.handCount} ubin</span>`}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+const bubbleTimers = {};
+function showSpeechBubble(emote) {
+  if (!state.room || !state.room.game) return;
+  const viewSeat = state.room.isSpectator ? state.spectatorPerspective : state.room.game.viewerSeat;
+  const rel = (emote.seat - viewSeat + 4) % 4;
+  const map = [el.bubbleBottom, el.bubbleRight, el.bubbleTop, el.bubbleLeft];
+  const target = map[rel];
+  if (!target) return;
+
+  target.style.setProperty('--bubble-color', emote.color || '#ffd166');
+  target.innerHTML = `<small>${escapeHtml(emote.name)}</small>${escapeHtml(emote.text)}`;
+  target.classList.add('hidden');
+  void target.offsetWidth;
+  target.classList.remove('hidden');
+
+  clearTimeout(bubbleTimers[rel]);
+  bubbleTimers[rel] = setTimeout(() => {
+    target.classList.add('hidden');
+  }, 3100);
+}
+
+function handlePlayerTileClick(tileId) {
+  if (!tileId) return;
+  if (state.selectedTileId === tileId) {
+    submitDiscard(tileId);
+  } else {
+    state.selectedTileId = tileId;
+    playTileClick();
+    if (state.room && state.room.game) {
+      renderGame(state.room);
+    }
+  }
+}
+
+function renderOpponentSeat(container, player, isTurn) {
+  const isDealer = player.seatWind === 0;
+  const char = getCharacterPreset(player.characterId, player.seat);
+  const hiddenCount = Math.min(player.handCount, 14);
+  const backs = new Array(hiddenCount).fill('<div class="mj-tile mj-tile-back mj-tile-opp"></div>').join('');
+  container.innerHTML = `
+    <div class="mj-plate ${isTurn ? 'is-turn' : ''}" style="--seat-accent:${char.accent};">
+      <div class="mj-avatar-badge" title="${char.name}">${getCharacterAvatarSVG(char.id)}</div>
+      <div class="mj-plate-content">
+        <div class="mj-plate-top">
+          <span class="mj-plate-name">${escapeHtml(player.name)}</span>
+          <span class="mj-wind-pill ${isDealer ? 'is-dealer' : ''}">${player.seatWindShort}</span>
+        </div>
+        <div class="mj-plate-sub">
+          <span class="mj-tabular">${player.points.toLocaleString('id-ID')}</span>
+          ${player.isRiichi ? '<span class="mj-riichi-tag">RIICHI</span>' : `<span>${player.handCount} ubin</span>`}
+        </div>
+      </div>
+    </div>
+    <div class="mj-opp-tiles">${backs}</div>
+    <div class="mj-opp-melds">${renderMeldsHTML(player.melds, 'xs')}</div>
+  `;
+}
+
+function renderGame(room) {
+  showScreen('game');
+  const game = room.game;
+  const isSpec = Boolean(room.isSpectator || game.isSpectator);
+  const mySeat = isSpec ? (state.spectatorPerspective % 4) : game.viewerSeat;
+  const seatRight = (mySeat + 1) % 4;
+  const seatTop = (mySeat + 2) % 4;
+  const seatLeft = (mySeat + 3) % 4;
+
+  const me = game.players[mySeat];
+  const orderedHand = isSpec ? [] : getOrderedSelfHand(me);
+  const doraSet = new Set(game.doraTiles || []);
+
+  el.topRoomCode.textContent = room.roomCode;
+  el.topModeBadge.textContent = game.mode === 'riichi'
+    ? 'Mode Riichi (Jepang)'
+    : `Mode Hong Kong (${game.minFan} Fan)`;
+
+  if (el.topSpectatorBadge) {
+    const specCount = (room.spectators || []).length;
+    el.topSpectatorBadge.classList.toggle('hidden', specCount === 0 && !isSpec);
+    el.topSpectatorBadge.textContent = `Penonton: ${specCount}`;
+  }
+  if (el.btnToggleEmote) el.btnToggleEmote.classList.toggle('hidden', isSpec);
+  if (el.btnToggleSort) el.btnToggleSort.classList.toggle('hidden', isSpec);
+  if (el.btnSortNow) el.btnSortNow.classList.toggle('hidden', isSpec || state.sortMode !== 'manual');
+
+  renderOpponentSeat(el.seatTop, game.players[seatTop], game.turnSeat === seatTop && game.phase === 'TURN_ACTION');
+  renderOpponentSeat(el.seatLeft, game.players[seatLeft], game.turnSeat === seatLeft && game.phase === 'TURN_ACTION');
+  renderOpponentSeat(el.seatRight, game.players[seatRight], game.turnSeat === seatRight && game.phase === 'TURN_ACTION');
+
+  renderHudSeatPlate(el.hudSeatTop, game.players[seatTop], game.turnSeat === seatTop && game.phase === 'TURN_ACTION');
+  renderHudSeatPlate(el.hudSeatLeft, game.players[seatLeft], game.turnSeat === seatLeft && game.phase === 'TURN_ACTION');
+  renderHudSeatPlate(el.hudSeatRight, game.players[seatRight], game.turnSeat === seatRight && game.phase === 'TURN_ACTION');
+
+  renderRiver(el.discardsTop, game.players[seatTop].discards, game.doraTiles);
+  renderRiver(el.discardsLeft, game.players[seatLeft].discards, game.doraTiles);
+  renderRiver(el.discardsRight, game.players[seatRight].discards, game.doraTiles);
+  renderRiver(el.discardsBottom, me.discards, game.doraTiles);
+
+  el.compassRoundLabel.textContent = `${game.roundWindName} ${game.roundNumber}`;
+  el.compassWallCount.textContent = `Sisa ${game.wallRemaining}`;
+  el.compassHonba.textContent = `Honba ${game.honba}`;
+  el.compassRiichiPot.classList.toggle('hidden', game.mode !== 'riichi');
+  el.compassRiichiPot.textContent = `Pot ${game.riichiPot.toLocaleString('id-ID')}`;
+
+  const relTurn = (game.turnSeat - mySeat + 4) % 4;
+  const dirMap = ['bottom', 'right', 'top', 'left'];
+  el.compassPlinth.dataset.turnDir = game.phase === 'TURN_ACTION' ? dirMap[relTurn] : '';
+
+  if (game.mode === 'riichi' && game.doraIndicators.length > 0) {
+    el.compassDoraWrap.classList.remove('hidden');
+    el.compassDoraTiles.innerHTML = game.doraIndicators
+      .map((t) => createTileHTML(t, { size: 'xs', colorblind: state.colorblind, title: `Indikator Dora: ${getTileNameId(t)}` }))
+      .join('');
+  } else {
+    el.compassDoraWrap.classList.add('hidden');
+  }
+
+  el.compassScores.innerHTML = game.players.map((p) => `
+    <div class="mj-score-chip ${game.turnSeat === p.seat ? 'is-active' : ''}">
+      <span>${p.seatWindShort} ${escapeHtml(p.name.slice(0, 7))}</span>
+      <strong class="mj-tabular">${p.points.toLocaleString('id-ID')}</strong>
+    </div>
+  `).join('');
+
+  const lastLog = game.actionLog[game.actionLog.length - 1];
+  const tickerText = lastLog ? lastLog.text : 'Permainan berjalan';
+  el.tableTicker.textContent = tickerText;
+  if (el.hudTicker) el.hudTicker.textContent = tickerText;
+
+  if (lastLog && lastLog.id !== state.lastLogId) {
+    state.lastLogId = lastLog.id;
+    const msg = lastLog.text || '';
+    const matchActorSeat = () => {
+      const found = game.players.find((p) => msg.startsWith(p.name));
+      return found ? found.seat : game.turnSeat;
+    };
+    if (msg.includes('RIICHI!')) {
+      showCallBanner('RIICHI!', msg.replace(' mendeklarasikan RIICHI!', ''), '#ff7b47');
+      if (state.scene3d) state.scene3d.triggerSeatReaction(matchActorSeat(), '#ff7b47');
+      playRiichiSlam();
+      speakCallout('riichi');
+    } else if (msg.includes('mengambil Pon')) {
+      showCallBanner('PON!', msg.split(' mengambil ')[0], '#ffd166');
+      if (state.scene3d) state.scene3d.triggerSeatReaction(matchActorSeat(), '#ffd166');
+      playCallChime('pon');
+      speakCallout('pon');
+    } else if (msg.includes('mengambil Chi')) {
+      showCallBanner('CHI!', msg.split(' mengambil ')[0], '#2ec4b6');
+      if (state.scene3d) state.scene3d.triggerSeatReaction(matchActorSeat(), '#2ec4b6');
+      playCallChime('chi');
+      speakCallout('chi');
+    } else if (msg.includes('mengambil Kan') || msg.includes('Kan Tertutup') || msg.includes('menambah Kan')) {
+      showCallBanner('KAN!', msg.split(' ')[0], '#c77dff');
+      if (state.scene3d) state.scene3d.triggerSeatReaction(matchActorSeat(), '#c77dff');
+      playCallChime('kan');
+      speakCallout('kan');
+    } else if (msg.includes('(Tsumo)')) {
+      showCallBanner('TSUMO!', msg.split(' menang')[0], '#ff5d73');
+      speakCallout('tsumo');
+    } else if (msg.includes('(Ron)')) {
+      showCallBanner('RON!', msg.split(' menang')[0], '#ff5d73');
+      speakCallout('ron');
+    }
+  }
+
+  const isMyTurn = !isSpec && game.phase === 'TURN_ACTION' && game.turnSeat === mySeat;
+  const isDealer = me.seatWind === 0;
+  const myChar = getCharacterPreset(me.characterId, mySeat);
+  el.selfPlate.className = `mj-self-plate ${isMyTurn ? 'is-turn' : ''}`;
+  el.selfPlate.style.setProperty('--seat-accent', myChar.accent);
+  el.selfPlate.innerHTML = isSpec
+    ? `
+      <span class="mj-badge-spec">Mode Penonton</span>
+      <strong>Sudut: ${escapeHtml(me.name)} (${me.seatWindShort})</strong>
+      <span class="mj-tabular">${me.points.toLocaleString('id-ID')} poin</span>
+    `
+    : `
+      <div class="mj-avatar-badge" style="width:28px;height:28px;" title="${myChar.name}">${getCharacterAvatarSVG(myChar.id)}</div>
+      <span class="mj-wind-pill ${isDealer ? 'is-dealer' : ''}">${me.seatWindShort} • ${me.seatWindName}</span>
+      <strong>${escapeHtml(me.name)}</strong>
+      <span class="mj-tabular">${me.points.toLocaleString('id-ID')} poin</span>
+      ${me.isRiichi ? '<span class="mj-riichi-tag">RIICHI</span>' : ''}
+      ${isMyTurn ? '<span class="mj-badge-mode">Giliranmu</span>' : ''}
+    `;
+
+  if (!isSpec && game.myWaits && game.myWaits.length > 0) {
+    el.waitStrip.classList.remove('hidden');
+    el.waitStrip.innerHTML = `
+      <span>Tenpai — Menunggu:</span>
+      ${game.myWaits.map((w) => createTileHTML(w, { size: 'xs', colorblind: state.colorblind, title: getTileNameId(w) })).join('')}
+      ${game.myFuriten ? '<span class="mj-furiten-badge">FURITEN (Hanya Tsumo)</span>' : ''}
+    `;
+  } else {
+    el.waitStrip.classList.add('hidden');
+  }
+
+  if (!isMyTurn && state.sortMode !== 'manual') {
+    state.selectedTileId = null;
+    state.riichiSelectMode = false;
+  }
+
+  renderActionBar(game, me, isMyTurn, isSpec);
+  updateBeginnerCoach(game, me, isMyTurn, isSpec);
+  renderSelfHand(game, me, isMyTurn, doraSet, orderedHand, isSpec);
+  el.selfMelds.innerHTML = renderMeldsHTML(me.melds, 'sm');
+  renderChatList(el.gameChatList, room.chat);
+
+  if (!isSpec && state.selectedTileId) {
+    const sel = orderedHand.find((t) => t.id === state.selectedTileId);
+    if (sel) updateTileInspector(sel.type, state.sortMode === 'manual' ? 'Geser kiri/kanan untuk urutkan, atau geser atas untuk buang' : 'Klik lagi, geser ke atas, atau tekan Buang');
+  } else if (!state.inspectedTileType) {
+    updateTileInspector(null);
+  }
+
+  if (state.is3D) {
+    const s3d = ensureScene3D();
+    if (s3d) {
+      s3d.setEnabled(true);
+      s3d.syncState(game, {
+        selectedTileId: isSpec ? null : state.selectedTileId,
+        riichiSelectMode: isSpec ? false : state.riichiSelectMode,
+        showLabels: state.showLabels,
+        colorblind: state.colorblind,
+        sortMode: state.sortMode,
+        orderedHand: isSpec ? null : orderedHand,
+        perspectiveSeat: state.spectatorPerspective
+      });
+    }
+  } else if (state.scene3d) {
+    state.scene3d.setEnabled(false);
+  }
+
+  if (game.phase === 'ROUND_END' || game.phase === 'MATCH_END') {
+    renderRoundOrMatchModal(room);
+  } else {
+    el.modalRound.classList.add('hidden');
+  }
+
+  const roundKey = `${game.roundWind}_${game.roundNumber}_${game.honba}`;
+  if (roundKey !== state.lastRoundKey) {
+    state.lastRoundKey = roundKey;
+    playDiceRoll();
+  }
+
+  if (me.drawnTileId && me.drawnTileId !== state.lastDrawnId) {
+    state.lastDrawnId = me.drawnTileId;
+    playTileDraw();
+  } else if (!me.drawnTileId) {
+    state.lastDrawnId = null;
+  }
+
+  const discardKey = game.lastDiscard ? `${game.lastDiscard.seat}_${game.lastDiscard.tileType}_${game.wallRemaining}` : null;
+  if (discardKey && discardKey !== state.lastDiscardKey) {
+    const discarder = game.players[game.lastDiscard.seat];
+    const latestEntry = discarder && discarder.discards[discarder.discards.length - 1];
+    if (latestEntry && latestEntry.isRiichiTile) {
+      playRiichiSlam();
+    } else {
+      playTileDiscard();
+    }
+    state.lastDiscardKey = discardKey;
+  }
+  if (game.phase !== state.lastPhase) {
+    if (game.phase === 'CLAIM_WINDOW' && game.myClaimOptions) {
+      playCallChime('pon');
+    } else if (game.phase === 'ROUND_END' && game.roundResult && game.roundResult.type !== 'draw') {
+      playWinFanfare();
+      if (state.scene3d && state.is3D) {
+        state.scene3d.triggerWinConfetti(game.roundResult.winnerSeat);
+      }
+    }
+    state.lastPhase = game.phase;
+  }
+}
+
+function updateBeginnerCoach(game, me, isMyTurn, isSpec = false) {
+  if (!el.beginnerCoachText) return;
+  if (isSpec) {
+    const active = game.players[game.turnSeat];
+    el.beginnerCoachText.textContent = `Mode Penonton aktif — Giliran ${active ? active.name : 'pemain'}. Pilih tombol sudut pandang di kanan untuk memutar meja.`;
+    return;
+  }
+  if (game.phase === 'ROUND_END' || game.phase === 'MATCH_END') {
+    el.beginnerCoachText.textContent = 'Ronde selesai. Lihat rincian skor di jendela hasil lalu lanjutkan.';
+    return;
+  }
+  if (game.phase === 'CLAIM_WINDOW' && game.myClaimOptions) {
+    const opts = game.myClaimOptions;
+    const tileName = getTileNameId(opts.tileType);
+    if (opts.canRon) {
+      el.beginnerCoachText.textContent = `Ubin ${tileName} melengkapi tanganmu! Klik tombol merah RON / MENANG sekarang, atau Lewati.`;
+      return;
+    }
+    const available = [];
+    if (opts.canPon) available.push('PON');
+    if (opts.canMinkan) available.push('KAN');
+    if (opts.chis.length > 0) available.push('CHI');
+    el.beginnerCoachText.textContent = `Lawan membuang ${tileName}. Kamu bisa ambil (${available.join('/')}) atau klik Lewati jika tidak perlu.`;
+    return;
+  }
+  if (isMyTurn) {
+    const acts = game.myTurnActions;
+    if (acts && acts.canTsumo) {
+      el.beginnerCoachText.textContent = 'Tanganmu sudah lengkap 4 grup + 1 pasang! Klik tombol merah TSUMO (MENANG).';
+      return;
+    }
+    if (state.riichiSelectMode) {
+      el.beginnerCoachText.textContent = 'Mode Riichi: klik ubin yang bercahaya kuning 2x (atau tekan Buang) untuk mengunci tangan.';
+      return;
+    }
+    if (me.isRiichi) {
+      el.beginnerCoachText.textContent = 'Status RIICHI aktif: kamu hanya perlu membuang ubin baru di paling kanan sampai ubin kemenangan muncul.';
+      return;
+    }
+    if (acts && acts.canRiichi) {
+      el.beginnerCoachText.textContent = 'Tanganmu siap menang (Tenpai)! Kamu bisa klik RIICHI (-1000) atau klik ubin 2x untuk membuang biasa.';
+      return;
+    }
+    if (state.selectedTileId) {
+      el.beginnerCoachText.textContent = 'Ubin sudah terangkat — geser ke atas, klik sekali lagi, atau tekan tombol Buang.';
+      return;
+    }
+    el.beginnerCoachText.textContent = 'Giliranmu! Geser ubin ke atas untuk langsung buang, atau klik 1x untuk mengecek angkanya dulu.';
+    return;
+  }
+  const active = game.players[game.turnSeat];
+  el.beginnerCoachText.textContent = `Menunggu giliran ${active ? active.name : 'pemain lain'}...`;
+}
+
+function renderActionBar(game, me, isMyTurn, isSpec = false) {
+  const bar = el.actionBar;
+
+  if (isSpec) {
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <span class="mj-action-prompt">Lihat dari kursi:</span>
+      ${game.players.map((p) => `
+        <button type="button" class="mj-btn ${p.seat === state.spectatorPerspective ? 'mj-btn-gold' : 'mj-btn-secondary'} mj-btn-xs" data-spec-seat="${p.seat}">
+          ${p.seatWindShort} ${escapeHtml(p.name.slice(0, 10))}
+        </button>
+      `).join('')}
+    `;
+    return;
+  }
+
+  if (game.phase === 'CLAIM_WINDOW' && game.myClaimOptions) {
+    const opts = game.myClaimOptions;
+    const buttons = [];
+    if (opts.canRon) {
+      buttons.push(`<button type="button" class="mj-btn mj-btn-danger" data-claim="ron">${ACTION_ICONS.win}<span>RON / MENANG</span></button>`);
+    }
+    if (opts.canMinkan) {
+      buttons.push(`<button type="button" class="mj-btn mj-btn-violet" data-claim="minkan">${ACTION_ICONS.claim}<span>KAN</span></button>`);
+    }
+    if (opts.canPon) {
+      buttons.push(`<button type="button" class="mj-btn mj-btn-gold" data-claim="pon">${ACTION_ICONS.claim}<span>PON</span></button>`);
+    }
+    opts.chis.forEach((chi, idx) => {
+      buttons.push(`<button type="button" class="mj-btn mj-btn-primary" data-claim="chi" data-chi-idx="${idx}">${ACTION_ICONS.claim}<span>CHI (${chi.tiles.join('-')})</span></button>`);
+    });
+    buttons.push(`<button type="button" class="mj-btn mj-btn-ghost" data-claim="pass">${ACTION_ICONS.pass}<span>Lewati</span></button>`);
+
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <span class="mj-action-prompt">
+        <span>Klaim</span>
+        ${createTileHTML(opts.tileType, { size: 'xs', colorblind: state.colorblind, title: getTileNameId(opts.tileType) })}
+      </span>
+      ${buttons.join('')}
+    `;
+    return;
+  }
+
+  if (isMyTurn && game.myTurnActions) {
+    const acts = game.myTurnActions;
+    const buttons = [];
+    if (acts.canTsumo) {
+      buttons.push(`<button type="button" class="mj-btn mj-btn-danger" data-turn="tsumo">${ACTION_ICONS.win}<span>TSUMO (MENANG)</span></button>`);
+    }
+    if (acts.canRiichi) {
+      buttons.push(
+        state.riichiSelectMode
+          ? `<button type="button" class="mj-btn mj-btn-ghost" data-turn="cancel-riichi">${ACTION_ICONS.pass}<span>Batal Riichi</span></button>`
+          : `<button type="button" class="mj-btn mj-btn-gold" data-turn="start-riichi">${ACTION_ICONS.riichi}<span>RIICHI (-1000)</span></button>`
+      );
+    }
+    acts.ankans.forEach((t) => {
+      buttons.push(`<button type="button" class="mj-btn mj-btn-violet" data-turn="ankan" data-tile-type="${t}">${ACTION_ICONS.claim}<span>KAN (${getTileNameId(t)})</span></button>`);
+    });
+    acts.shouminkans.forEach((t) => {
+      buttons.push(`<button type="button" class="mj-btn mj-btn-violet" data-turn="shouminkan" data-tile-type="${t}">${ACTION_ICONS.claim}<span>Upgrade KAN (${getTileNameId(t)})</span></button>`);
+    });
+    if (state.selectedTileId) {
+      const selTile = (me.hand || []).find((t) => t.id === state.selectedTileId);
+      if (selTile) {
+        if (state.sortMode === 'manual') {
+          buttons.push('<button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-turn="move-left">&lt; Geser Kiri</button>');
+          buttons.push('<button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-turn="move-right">Geser Kanan &gt;</button>');
+        }
+        const info = getTileDetailInfo(selTile.type);
+        const label = state.riichiSelectMode ? `Riichi & Buang ${info.short}` : `Buang ${info.short}`;
+        buttons.push(`<button type="button" class="mj-btn mj-btn-primary" data-turn="confirm-discard">${ACTION_ICONS.discard}<span>${label}</span></button>`);
+      }
+    }
+
+    if (buttons.length > 0) {
+      bar.classList.remove('hidden');
+      bar.innerHTML = buttons.join('');
+      return;
+    }
+  } else if (state.sortMode === 'manual' && state.selectedTileId) {
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-turn="move-left">&lt; Geser Kiri</button>
+      <button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-turn="move-right">Geser Kanan &gt;</button>
+      <button type="button" class="mj-btn mj-btn-ghost mj-btn-xs" data-turn="sort-now">Rapikan Semua</button>
+    `;
+    return;
+  }
+
+  bar.classList.add('hidden');
+  bar.innerHTML = '';
+}
+
+function renderSelfHand(game, me, isMyTurn, doraSet, orderedHand = null, isSpec = false) {
+  if (isSpec) {
+    const count = me.handCount || 0;
+    if (me.hand && me.hand.length > 0) {
+      el.selfHand.innerHTML = me.hand.map((t) => createTileHTML(t.type, {
+        size: 'sm',
+        dora: doraSet.has(t.type),
+        colorblind: state.colorblind
+      })).join('');
+    } else {
+      el.selfHand.innerHTML = new Array(count).fill('<div class="mj-tile mj-tile-sm mj-tile-back"></div>').join('');
+    }
+    return;
+  }
+
+  const hand = orderedHand || me.hand || [];
+  const riichiAllowedTypes = new Set(
+    state.riichiSelectMode && game.myTurnActions
+      ? game.myTurnActions.riichiDiscards.map((r) => r.discardType)
+      : []
+  );
+
+  el.selfHand.innerHTML = hand.map((tileObj) => {
+    const isDrawn = me.drawnTileId && tileObj.id === me.drawnTileId;
+    let disabled = !isMyTurn;
+    if (isMyTurn && me.isRiichi && me.drawnTileId && tileObj.id !== me.drawnTileId) {
+      disabled = true;
+    }
+    if (isMyTurn && state.riichiSelectMode && !riichiAllowedTypes.has(tileObj.type)) {
+      disabled = true;
+    }
+    return createTileHTML(tileObj.type, {
+      interactive: true,
+      tileId: tileObj.id,
+      drawn: isDrawn,
+      dora: doraSet.has(tileObj.type),
+      selected: state.selectedTileId === tileObj.id,
+      riichiCandidate: state.riichiSelectMode && riichiAllowedTypes.has(tileObj.type),
+      disabled: disabled && state.sortMode !== 'manual',
+      colorblind: state.colorblind,
+      title: `${getTileNameId(tileObj.type)} — geser ke atas atau klik 2x untuk buang`
+    });
+  }).join('');
+}
+
+function renderRoundOrMatchModal(room) {
+  const game = room.game;
+  el.modalRound.classList.remove('hidden');
+
+  if (game.phase === 'MATCH_END' && game.matchResult) {
+    el.roundModalTitle.textContent = 'Permainan Selesai';
+    el.roundModalBadge.textContent = game.mode === 'riichi' ? 'Riichi' : 'Hong Kong';
+    el.roundModalBody.innerHTML = `
+      <p class="mj-muted" style="margin-bottom:14px;">Peringkat akhir seluruh pemain di meja ini:</p>
+      <table class="mj-score-table">
+        <thead>
+          <tr><th>Peringkat</th><th>Pemain</th><th>Skor Akhir</th></tr>
+        </thead>
+        <tbody>
+          ${game.matchResult.standings.map((s) => `
+            <tr>
+              <td>#${s.rank}</td>
+              <td>${escapeHtml(s.name)} ${s.isBot ? '(Bot)' : ''}</td>
+              <td><strong>${s.points.toLocaleString('id-ID')}</strong></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+    el.btnNextRound.classList.add('hidden');
+    el.btnBackLobby.classList.remove('hidden');
+    el.btnBackLobby.disabled = !room.isHost;
+    el.btnBackLobby.textContent = room.isHost ? 'Kembali ke Lobi' : 'Menunggu Host Kembali ke Lobi...';
+    return;
+  }
+
+  const res = game.roundResult;
+  if (!res) return;
+
+  el.btnNextRound.classList.remove('hidden');
+  el.btnBackLobby.classList.add('hidden');
+  el.btnNextRound.disabled = Boolean(room.isSpectator);
+  el.btnNextRound.textContent = room.isSpectator
+    ? 'Menunggu Pemain Melanjutkan Ronde...'
+    : (res.isFinalRound ? 'Lihat Peringkat Akhir' : 'Lanjut Ronde Berikutnya');
+
+  if (res.type === 'draw') {
+    el.roundModalTitle.textContent = 'Ronde Seri (Ubin Habis)';
+    el.roundModalBadge.textContent = 'Ryuukyoku';
+    el.roundModalBody.innerHTML = `
+      <p class="mj-muted" style="margin-bottom:14px;">Tumpukan ubin habis tanpa pemenang.</p>
+      <table class="mj-score-table">
+        <thead>
+          <tr><th>Pemain</th><th>Status</th><th>Perubahan</th><th>Total Poin</th></tr>
+        </thead>
+        <tbody>
+          ${res.hands.map((h) => {
+            const delta = res.pointDeltas[h.seat] || 0;
+            const cls = delta > 0 ? 'mj-delta-pos' : (delta < 0 ? 'mj-delta-neg' : '');
+            return `
+              <tr>
+                <td>${escapeHtml(h.name)}</td>
+                <td>${h.isTenpai ? 'Tenpai (Siap Menang)' : 'Belum Tenpai'}</td>
+                <td class="${cls}">${delta > 0 ? '+' : ''}${delta.toLocaleString('id-ID')}</td>
+                <td>${h.points.toLocaleString('id-ID')}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+    return;
+  }
+
+  const winnerHand = res.hands.find((h) => h.seat === res.winnerSeat);
+  const evalRes = res.evalRes;
+  const winTypeLabel = res.type === 'tsumo' ? 'TSUMO (Ambil Sendiri)' : `RON (dari ${res.loserName})`;
+  el.roundModalTitle.textContent = `${res.winnerName} Menang!`;
+  el.roundModalBadge.textContent = winTypeLabel;
+
+  const tilesHtml = winnerHand.hand.map((t) => createTileHTML(t, { size: 'sm', colorblind: state.colorblind, title: getTileNameId(t) })).join('');
+  const meldsHtml = renderMeldsHTML(winnerHand.melds, 'sm');
+  const uraHtml = res.uraDoraIndicators && res.uraDoraIndicators.length > 0
+    ? `<div style="margin-bottom:12px;display:flex;align-items:center;gap:8px;"><span class="mj-muted">Ura Dora:</span>${res.uraDoraIndicators.map((t) => createTileHTML(t, { size: 'xs', colorblind: state.colorblind })).join('')}</div>`
+    : '';
+
+  const unitLabel = evalRes.mode === 'riichi' ? 'Han' : 'Fan';
+  const summaryText = evalRes.mode === 'riichi'
+    ? `${evalRes.han} Han ${evalRes.fu ? `${evalRes.fu} Fu` : ''} ${evalRes.limitName ? `— ${evalRes.limitName}` : ''}`
+    : `${evalRes.han} Fan ${evalRes.limitName ? `(${evalRes.limitName})` : ''}`;
+
+  el.roundModalBody.innerHTML = `
+    <div class="mj-win-hand-row">
+      ${tilesHtml}
+      ${meldsHtml ? `<span style="width:10px;"></span>${meldsHtml}` : ''}
+    </div>
+    ${uraHtml}
+    <div class="mj-yaku-list">
+      ${evalRes.yaku.map((y) => `
+        <div class="mj-yaku-item">
+          <span>${escapeHtml(y.name)}</span>
+          <strong>+${y.han} ${unitLabel}</strong>
+        </div>
+      `).join('')}
+      <div class="mj-yaku-item" style="border:1px solid var(--brass-soft);">
+        <strong>Total Nilai (${summaryText})</strong>
+        <strong>+${res.pointDeltas[res.winnerSeat].toLocaleString('id-ID')} poin</strong>
+      </div>
+    </div>
+    <table class="mj-score-table">
+      <thead>
+        <tr><th>Pemain</th><th>Perubahan</th><th>Total Poin</th></tr>
+      </thead>
+      <tbody>
+        ${res.hands.map((h) => {
+          const delta = res.pointDeltas[h.seat] || 0;
+          const cls = delta > 0 ? 'mj-delta-pos' : (delta < 0 ? 'mj-delta-neg' : '');
+          return `
+            <tr>
+              <td>${escapeHtml(h.name)}</td>
+              <td class="${cls}">${delta > 0 ? '+' : ''}${delta.toLocaleString('id-ID')}</td>
+              <td>${h.points.toLocaleString('id-ID')}</td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function submitDiscard(tileId) {
+  const action = state.riichiSelectMode ? 'riichi' : 'discard';
+  socket.emit('game:turnAction', { action, tileId }, (res) => {
+    if (!res || !res.ok) {
+      showToast((res && res.error) || 'Gagal membuang ubin.');
+      return;
+    }
+    state.selectedTileId = null;
+    state.riichiSelectMode = false;
+  });
+}
+
+// Event listeners
+el.tabCreate.addEventListener('click', () => switchTab('create'));
+el.tabJoin.addEventListener('click', () => switchTab('join'));
+
+document.querySelectorAll('input[name="mode"]').forEach((radio) => {
+  radio.addEventListener('change', (e) => {
+    el.wrapMinFan.classList.toggle('hidden', e.target.value !== 'hongkong');
+  });
+});
+
+el.formCreate.addEventListener('submit', (e) => {
+  e.preventDefault();
+  showHomeError('');
+  const playerName = el.inputPlayerName.value.trim();
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  const length = el.selectLength.value;
+  const minFan = Number(el.selectMinFan.value);
+
+  socket.emit('room:create', { playerName, mode, length, minFan }, (res) => {
+    if (!res || !res.ok) {
+      showHomeError((res && res.error) || 'Gagal membuat room.');
+      return;
+    }
+    saveSession({ roomCode: res.roomCode, token: res.token, playerName });
+    window.history.replaceState({}, '', `?room=${res.roomCode}`);
+    showToast(`Room ${res.roomCode} dibuat!`);
+  });
+});
+
+function joinRoomRequest(asSpectator = false) {
+  showHomeError('');
+  const playerName = el.inputPlayerName.value.trim();
+  const roomCode = el.inputRoomCode.value.trim().toUpperCase();
+  if (roomCode.length < 4) {
+    showHomeError('Masukkan kode room 6 karakter dari temanmu.');
+    return;
+  }
+
+  socket.emit('room:join', { playerName, roomCode, asSpectator }, (res) => {
+    if (!res || !res.ok) {
+      showHomeError((res && res.error) || 'Gagal bergabung ke room.', Boolean(res && res.canSpectate));
+      return;
+    }
+    saveSession({ roomCode: res.roomCode, token: res.token, playerName, isSpectator: Boolean(res.isSpectator) });
+    window.history.replaceState({}, '', `?room=${res.roomCode}`);
+    showToast(res.isSpectator ? `Masuk sebagai Penonton di room ${res.roomCode}` : `Berhasil masuk room ${res.roomCode}`);
+  });
+}
+
+el.formJoin.addEventListener('submit', (e) => {
+  e.preventDefault();
+  joinRoomRequest(false);
+});
+
+if (el.btnJoinSpectate) {
+  el.btnJoinSpectate.addEventListener('click', () => joinRoomRequest(true));
+}
+if (el.btnOfferSpectate) {
+  el.btnOfferSpectate.addEventListener('click', () => joinRoomRequest(true));
+}
+
+el.btnReconnect.addEventListener('click', () => {
+  const saved = loadSession();
+  if (!saved) return;
+  socket.emit('room:join', { roomCode: saved.roomCode, token: saved.token, playerName: saved.playerName }, (res) => {
+    if (!res || !res.ok) {
+      clearSession();
+      el.reconnectBanner.classList.add('hidden');
+      showHomeError((res && res.error) || 'Sesi lama sudah berakhir.');
+      return;
+    }
+    showToast(`Tersambung kembali ke room ${saved.roomCode}`);
+  });
+});
+
+el.btnDismissReconnect.addEventListener('click', () => {
+  clearSession();
+  el.reconnectBanner.classList.add('hidden');
+});
+
+el.btnCopyLink.addEventListener('click', () => {
+  if (!state.room) return;
+  copyText(getInviteLink(state.room.roomCode), 'Link undangan disalin! Kirim ke temanmu.');
+});
+
+el.btnTopCopy.addEventListener('click', () => {
+  if (!state.room) return;
+  copyText(getInviteLink(state.room.roomCode), 'Link undangan disalin!');
+});
+
+el.btnCopyCode.addEventListener('click', () => {
+  if (!state.room) return;
+  copyText(state.room.roomCode, `Kode room ${state.room.roomCode} disalin.`);
+});
+
+function updateLobbySettings() {
+  socket.emit('room:settings', {
+    mode: el.lobbyMode.value,
+    length: el.lobbyLength.value,
+    minFan: Number(el.lobbyMinFan.value)
+  }, (res) => {
+    if (res && !res.ok) showToast(res.error);
+  });
+}
+
+el.lobbyMode.addEventListener('change', updateLobbySettings);
+el.lobbyLength.addEventListener('change', updateLobbySettings);
+el.lobbyMinFan.addEventListener('change', updateLobbySettings);
+
+if (el.lobbyCharPicker) {
+  el.lobbyCharPicker.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pick-char]');
+    if (!btn) return;
+    const characterId = btn.dataset.pickChar;
+    socket.emit('room:selectCharacter', { characterId }, (res) => {
+      if (res && res.ok) {
+        playEmotePop();
+      } else if (res && res.error) {
+        showToast(res.error);
+      }
+    });
+  });
+}
+
+el.lobbySeats.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-toggle-bot]');
+  if (!btn) return;
+  const seat = Number(btn.dataset.toggleBot);
+  socket.emit('room:toggleBot', { seat }, (res) => {
+    if (res && !res.ok) showToast(res.error);
+  });
+});
+
+el.btnStartGame.addEventListener('click', () => {
+  socket.emit('room:start', {}, (res) => {
+    if (res && !res.ok) showToast(res.error);
+  });
+});
+
+function leaveCurrentRoom() {
+  socket.emit('room:leave', {}, () => {
+    clearSession();
+    state.room = null;
+    state.selectedTileId = null;
+    state.riichiSelectMode = false;
+    el.modalRound.classList.add('hidden');
+    window.history.replaceState({}, '', window.location.pathname);
+    showScreen('home');
+  });
+}
+
+el.btnLeaveLobby.addEventListener('click', leaveCurrentRoom);
+el.btnLeaveGame.addEventListener('click', () => {
+  if (window.confirm('Keluar dari meja permainan saat ini?')) {
+    leaveCurrentRoom();
+  }
+});
+
+function handleChatSubmit(inputEl, e) {
+  e.preventDefault();
+  const text = inputEl.value.trim();
+  if (!text) return;
+  socket.emit('room:chat', { text }, (res) => {
+    if (res && res.ok) inputEl.value = '';
+  });
+}
+
+el.lobbyChatForm.addEventListener('submit', (e) => handleChatSubmit(el.lobbyChatInput, e));
+el.gameChatForm.addEventListener('submit', (e) => handleChatSubmit(el.gameChatInput, e));
+
+el.btnToggleChat.addEventListener('click', () => {
+  state.chatOpen = !state.chatOpen;
+  el.gameChatDrawer.classList.toggle('hidden', !state.chatOpen);
+  if (state.chatOpen) {
+    state.unreadChat = 0;
+    el.chatUnreadDot.classList.add('hidden');
+  }
+});
+
+el.btnCloseChat.addEventListener('click', () => {
+  state.chatOpen = false;
+  el.gameChatDrawer.classList.add('hidden');
+});
+
+if (el.btnToggleSort) {
+  el.btnToggleSort.addEventListener('click', () => {
+    state.sortMode = state.sortMode === 'auto' ? 'manual' : 'auto';
+    el.btnToggleSort.classList.toggle('active', state.sortMode === 'auto');
+    el.btnToggleSort.querySelector('span').textContent = state.sortMode === 'auto' ? 'Urut: Otomatis' : 'Urut: Manual';
+    if (el.btnSortNow) el.btnSortNow.classList.toggle('hidden', state.sortMode !== 'manual');
+    showToast(state.sortMode === 'manual'
+      ? 'Urut Manual aktif: geser ubin kiri/kanan atau pakai tombol Geser.'
+      : 'Urut Otomatis aktif: ubin otomatis rapi.');
+    if (state.room && state.room.game) renderGame(state.room);
+  });
+}
+
+if (el.btnSortNow) {
+  el.btnSortNow.addEventListener('click', () => sortManualHandNow());
+}
+
+el.btnToggle3D.addEventListener('click', () => {
+  state.is3D = !state.is3D;
+  document.body.classList.toggle('view-3d', state.is3D);
+  document.body.classList.toggle('view-2d', !state.is3D);
+  el.btnToggle3D.classList.toggle('active', state.is3D);
+  el.btnToggle3D.querySelector('span').textContent = `Tampilan: ${state.is3D ? '3D' : '2D'}`;
+  if (state.room && state.room.game) {
+    renderGame(state.room);
+    if (state.is3D && state.scene3d) {
+      requestAnimationFrame(() => state.scene3d.resize());
+    }
+  }
+});
+
+if (el.sliderCameraTilt) {
+  el.sliderCameraTilt.addEventListener('input', (e) => {
+    if (state.scene3d) {
+      state.scene3d.setTilt(Number(e.target.value));
+    }
+  });
+}
+
+function applyAccessibilityPrefs() {
+  document.body.classList.toggle('hide-tile-labels', !state.showLabels);
+  document.body.classList.toggle('colorblind-mode', state.colorblind);
+  el.btnToggleLabels.classList.toggle('active', state.showLabels);
+  el.btnToggleLabels.querySelector('span').textContent = `Angka Bantu: ${state.showLabels ? 'ON' : 'OFF'}`;
+  if (el.btnToggleColorblind) {
+    el.btnToggleColorblind.classList.toggle('active', state.colorblind);
+    el.btnToggleColorblind.querySelector('span').textContent = `Buta Warna: ${state.colorblind ? 'ON' : 'OFF'}`;
+  }
+  renderKanjiCheatSheet();
+}
+
+el.btnToggleLabels.addEventListener('click', () => {
+  state.showLabels = !state.showLabels;
+  applyAccessibilityPrefs();
+  savePrefs();
+  if (state.room && state.room.game) {
+    renderGame(state.room);
+  }
+});
+
+if (el.btnToggleColorblind) {
+  el.btnToggleColorblind.addEventListener('click', () => {
+    state.colorblind = !state.colorblind;
+    if (state.colorblind) state.showLabels = true;
+    applyAccessibilityPrefs();
+    savePrefs();
+    showToast(state.colorblind ? 'Mode Buta Warna aktif (palet Okabe-Ito + simbol bentuk).' : 'Mode Buta Warna dimatikan.');
+    if (state.room && state.room.game) {
+      renderGame(state.room);
+    }
+  });
+}
+
+function syncAudioUI() {
+  const cfg = getSoundConfig();
+  const active = (cfg.sfxEnabled || cfg.voiceEnabled) && cfg.volume > 0.01;
+  el.btnToggleSound.classList.toggle('active', active);
+  el.btnToggleSound.querySelector('span').textContent = active ? 'Audio' : 'Bisu';
+  if (el.sliderVolume) el.sliderVolume.value = String(Math.round(cfg.volume * 100));
+  if (el.labelVolumePct) el.labelVolumePct.textContent = `${Math.round(cfg.volume * 100)}%`;
+  if (el.chkSfx) el.chkSfx.checked = cfg.sfxEnabled;
+  if (el.chkVoice) el.chkVoice.checked = cfg.voiceEnabled;
+}
+
+el.btnToggleSound.addEventListener('click', () => {
+  if (el.emotePopover) el.emotePopover.classList.add('hidden');
+  el.audioPopover.classList.toggle('hidden');
+});
+
+if (el.btnCloseAudio) {
+  el.btnCloseAudio.addEventListener('click', () => el.audioPopover.classList.add('hidden'));
+}
+
+if (el.sliderVolume) {
+  el.sliderVolume.addEventListener('input', (e) => {
+    setSoundConfig({ volume: Number(e.target.value) / 100 });
+    syncAudioUI();
+    savePrefs();
+  });
+}
+
+if (el.chkSfx) {
+  el.chkSfx.addEventListener('change', (e) => {
+    setSoundConfig({ sfxEnabled: e.target.checked });
+    syncAudioUI();
+    savePrefs();
+  });
+}
+
+if (el.chkVoice) {
+  el.chkVoice.addEventListener('change', (e) => {
+    setSoundConfig({ voiceEnabled: e.target.checked });
+    syncAudioUI();
+    savePrefs();
+  });
+}
+
+if (el.btnTestAudio) {
+  el.btnTestAudio.addEventListener('click', () => {
+    playCallChime('riichi');
+    speakCallout('riichi');
+  });
+}
+
+if (el.btnToggleEmote) {
+  el.btnToggleEmote.addEventListener('click', () => {
+    if (el.audioPopover) el.audioPopover.classList.add('hidden');
+    el.emotePopover.classList.toggle('hidden');
+  });
+}
+
+if (el.btnCloseEmote) {
+  el.btnCloseEmote.addEventListener('click', () => el.emotePopover.classList.add('hidden'));
+}
+
+if (el.emotePopover) {
+  el.emotePopover.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-emote]');
+    if (!btn) return;
+    socket.emit('room:emote', { emoteId: btn.dataset.emote }, (res) => {
+      if (res && res.ok) {
+        el.emotePopover.classList.add('hidden');
+      } else if (res && res.error) {
+        showToast(res.error);
+      }
+    });
+  });
+}
+
+function openGuideModal(tab = 'buttons') {
+  const isBtn = tab === 'buttons';
+  const isKanji = tab === 'kanji';
+  const isRules = tab === 'rules';
+  el.guideTabButtons.classList.toggle('active', isBtn);
+  el.guideTabButtons.setAttribute('aria-selected', String(isBtn));
+  el.guideTabKanji.classList.toggle('active', isKanji);
+  el.guideTabKanji.setAttribute('aria-selected', String(isKanji));
+  el.guideTabRules.classList.toggle('active', isRules);
+  el.guideTabRules.setAttribute('aria-selected', String(isRules));
+
+  el.guidePanelButtons.classList.toggle('hidden', !isBtn);
+  el.guidePanelKanji.classList.toggle('hidden', !isKanji);
+  el.guidePanelRules.classList.toggle('hidden', !isRules);
+  if (isKanji) renderKanjiCheatSheet();
+  el.modalGuide.classList.remove('hidden');
+}
+
+el.btnHomeGuide.addEventListener('click', () => openGuideModal('buttons'));
+el.btnGameGuide.addEventListener('click', () => openGuideModal('buttons'));
+el.btnOpenGuideInline.addEventListener('click', () => openGuideModal('kanji'));
+el.guideTabButtons.addEventListener('click', () => openGuideModal('buttons'));
+el.guideTabKanji.addEventListener('click', () => openGuideModal('kanji'));
+el.guideTabRules.addEventListener('click', () => openGuideModal('rules'));
+el.btnCloseGuide.addEventListener('click', () => el.modalGuide.classList.add('hidden'));
+el.modalGuide.addEventListener('click', (e) => {
+  if (e.target === el.modalGuide) el.modalGuide.classList.add('hidden');
+});
+
+// 2D Hand pointer drag/swipe-up-to-discard + horizontal manual reorder + tap-to-select
+let hand2DDrag = null;
+el.selfHand.addEventListener('pointerdown', (e) => {
+  const btn = e.target.closest('.mj-tile-interactive');
+  if (!btn || btn.classList.contains('is-disabled')) return;
+  hand2DDrag = {
+    pointerId: e.pointerId,
+    btn,
+    tileId: btn.dataset.tileId,
+    tileType: btn.dataset.tileType,
+    startX: e.clientX,
+    startY: e.clientY,
+    dx: 0,
+    dy: 0,
+    isDragging: false
+  };
+  try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+});
+
+el.selfHand.addEventListener('pointermove', (e) => {
+  if (!hand2DDrag || hand2DDrag.pointerId !== e.pointerId) return;
+  const dx = e.clientX - hand2DDrag.startX;
+  const dy = e.clientY - hand2DDrag.startY;
+  hand2DDrag.dx = dx;
+  hand2DDrag.dy = dy;
+  if (!hand2DDrag.isDragging && Math.hypot(dx, dy) > 10) {
+    hand2DDrag.isDragging = true;
+  }
+  if (hand2DDrag.isDragging) {
+    if (state.sortMode === 'manual' && Math.abs(dx) > 36 && dy > -34) {
+      const dir = dx > 0 ? 1 : -1;
+      hand2DDrag.btn.style.transform = '';
+      hand2DDrag.startX = e.clientX;
+      hand2DDrag.dx = 0;
+      reorderHandTile(hand2DDrag.tileId, dir);
+      hand2DDrag = null;
+      return;
+    }
+    const lift = Math.max(-72, Math.min(0, dy));
+    hand2DDrag.btn.style.transform = `translateY(${lift}px) scale(1.06)`;
+  }
+});
+
+el.selfHand.addEventListener('pointerup', (e) => {
+  if (!hand2DDrag || hand2DDrag.pointerId !== e.pointerId) return;
+  const finished = hand2DDrag;
+  hand2DDrag = null;
+  finished.btn.style.transform = '';
+  if (finished.isDragging) {
+    if (finished.dy <= -40) {
+      submitDiscard(finished.tileId);
+    }
+  } else {
+    handlePlayerTileClick(finished.tileId);
+  }
+});
+
+el.selfHand.addEventListener('pointercancel', () => {
+  if (hand2DDrag) {
+    hand2DDrag.btn.style.transform = '';
+    hand2DDrag = null;
+  }
+});
+
+el.actionBar.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn || !state.room || !state.room.game) return;
+
+  if (btn.dataset.specSeat !== undefined) {
+    state.spectatorPerspective = Number(btn.dataset.specSeat) || 0;
+    renderGame(state.room);
+    return;
+  }
+
+  if (btn.dataset.claim) {
+    const claim = btn.dataset.claim;
+    const payload = { action: claim };
+    if (claim === 'chi') {
+      const idx = Number(btn.dataset.chiIdx || 0);
+      const chiOpt = state.room.game.myClaimOptions && state.room.game.myClaimOptions.chis[idx];
+      if (chiOpt) payload.consume = chiOpt.consume;
+    }
+    socket.emit('game:claimAction', payload, (res) => {
+      if (res && !res.ok) showToast(res.error);
+    });
+    return;
+  }
+
+  if (btn.dataset.turn) {
+    const turnAct = btn.dataset.turn;
+    if (turnAct === 'move-left' && state.selectedTileId) {
+      reorderHandTile(state.selectedTileId, -1);
+      return;
+    }
+    if (turnAct === 'move-right' && state.selectedTileId) {
+      reorderHandTile(state.selectedTileId, 1);
+      return;
+    }
+    if (turnAct === 'sort-now') {
+      sortManualHandNow();
+      return;
+    }
+    if (turnAct === 'start-riichi') {
+      state.riichiSelectMode = true;
+      state.selectedTileId = null;
+      showToast('Pilih salah satu ubin bercahaya kuning untuk deklarasi Riichi.');
+      renderGame(state.room);
+      return;
+    }
+    if (turnAct === 'cancel-riichi') {
+      state.riichiSelectMode = false;
+      state.selectedTileId = null;
+      renderGame(state.room);
+      return;
+    }
+    if (turnAct === 'confirm-discard') {
+      if (state.selectedTileId) submitDiscard(state.selectedTileId);
+      return;
+    }
+    if (turnAct === 'tsumo') {
+      socket.emit('game:turnAction', { action: 'tsumo' }, (res) => {
+        if (res && !res.ok) showToast(res.error);
+      });
+      return;
+    }
+    if (turnAct === 'ankan' || turnAct === 'shouminkan') {
+      socket.emit('game:turnAction', { action: turnAct, tileType: btn.dataset.tileType }, (res) => {
+        if (res && !res.ok) showToast(res.error);
+      });
+    }
+  }
+});
+
+el.btnNextRound.addEventListener('click', () => {
+  socket.emit('game:nextRound', {}, (res) => {
+    if (res && !res.ok) showToast(res.error);
+  });
+});
+
+el.btnBackLobby.addEventListener('click', () => {
+  socket.emit('room:returnLobby', {}, (res) => {
+    if (res && !res.ok) showToast(res.error);
+  });
+});
+
+socket.on('room:emote', (emote) => {
+  showSpeechBubble(emote);
+  playEmotePop();
+  if (state.scene3d && state.is3D) {
+    state.scene3d.triggerSeatReaction(emote.seat, emote.color || '#ffd166');
+  }
+});
+
+socket.on('room:state', (room) => {
+  state.room = room;
+  if (room.chat.length > state.lastChatCount && !state.chatOpen && room.game) {
+    state.unreadChat++;
+    el.chatUnreadDot.classList.remove('hidden');
+  }
+  state.lastChatCount = room.chat.length;
+
+  if (!room.game) {
+    renderLobby(room);
+  } else {
+    renderGame(room);
+  }
+});
+
+socket.on('disconnect', () => {
+  if (state.room) {
+    showToast('Koneksi terputus. Mencoba menyambung ulang...');
+  }
+});
+
+socket.on('connect', () => {
+  if (state.room) {
+    const saved = loadSession();
+    if (saved && saved.roomCode === state.room.roomCode) {
+      socket.emit('room:join', { roomCode: saved.roomCode, token: saved.token, playerName: saved.playerName });
+    }
+  }
+});
+
+// Initialize URL invite, saved accessibility prefs & saved session banner
+(function init() {
+  try {
+    const rawPrefs = localStorage.getItem(PREFS_KEY);
+    if (rawPrefs) {
+      const prefs = JSON.parse(rawPrefs);
+      if (typeof prefs.colorblind === 'boolean') state.colorblind = prefs.colorblind;
+      if (typeof prefs.showLabels === 'boolean') state.showLabels = prefs.showLabels;
+      setSoundConfig({
+        sfxEnabled: typeof prefs.sfxEnabled === 'boolean' ? prefs.sfxEnabled : true,
+        voiceEnabled: typeof prefs.voiceEnabled === 'boolean' ? prefs.voiceEnabled : true,
+        volume: typeof prefs.volume === 'number' ? prefs.volume : 0.78
+      });
+    }
+  } catch (_) {}
+  applyAccessibilityPrefs();
+  syncAudioUI();
+
+  const params = new URLSearchParams(window.location.search);
+  const urlRoom = (params.get('room') || '').trim().toUpperCase();
+  const saved = loadSession();
+
+  if (saved && saved.playerName) {
+    el.inputPlayerName.value = saved.playerName;
+  }
+
+  if (urlRoom && urlRoom.length >= 4) {
+    if (saved && saved.roomCode === urlRoom && saved.token) {
+      socket.emit('room:join', { roomCode: saved.roomCode, token: saved.token, playerName: saved.playerName }, (res) => {
+        if (!res || !res.ok) {
+          switchTab('join');
+          el.inputRoomCode.value = urlRoom;
+        }
+      });
+    } else {
+      switchTab('join');
+      el.inputRoomCode.value = urlRoom;
+    }
+  } else if (saved && saved.roomCode && saved.token) {
+    el.reconnectBanner.classList.remove('hidden');
+    el.reconnectDesc.textContent = `Room ${saved.roomCode} sebagai ${saved.playerName}`;
+  }
+})();

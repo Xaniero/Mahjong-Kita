@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Meja Mahjong 3D — Multiplayer Hong Kong &amp; Riichi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="view-3d">
+  <div id="app" class="mj-root">
+    <section id="screen-home" class="mj-screen mj-home">
+      <div class="mj-home-frame">
+        <header class="mj-brand-header">
+          <div class="mj-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 50" width="38" height="48">
+              <rect x="2" y="2" width="36" height="46" rx="6" fill="#fbf7ec" stroke="#c59b4d" stroke-width="2"/>
+              <rect x="6" y="6" width="28" height="38" rx="3" fill="none" stroke="#18543d" stroke-width="1.2" opacity="0.45"/>
+              <text x="20" y="32" text-anchor="middle" fill="#b82924" font-family="serif" font-weight="700" font-size="22">中</text>
+            </svg>
+          </div>
+          <div>
+            <h1 class="mj-title">Meja Mahjong 3D</h1>
+            <p class="mj-subtitle">Main bareng jarak jauh — Mode Hong Kong &amp; Riichi Jepang</p>
+          </div>
+        </header>
+
+        <div id="reconnect-banner" class="mj-reconnect-banner hidden">
+          <div>
+            <strong>Sesi sebelumnya ditemukan</strong>
+            <p id="reconnect-desc">Room —</p>
+          </div>
+          <div class="mj-inline-actions">
+            <button id="btn-reconnect" type="button" class="mj-btn mj-btn-primary">Lanjutkan</button>
+            <button id="btn-dismiss-reconnect" type="button" class="mj-btn mj-btn-ghost">Abaikan</button>
+          </div>
+        </div>
+
+        <div class="mj-field">
+          <label for="input-player-name">Nama Pemain</label>
+          <input id="input-player-name" type="text" maxlength="20" placeholder="Contoh: Damar" autocomplete="nickname">
+          <p class="mj-field-hint">Minimal 3 huruf alfabet.</p>
+        </div>
+
+        <div class="mj-tabs" role="tablist">
+          <button id="tab-create" type="button" class="mj-tab active" role="tab" aria-selected="true">Buat Room Baru</button>
+          <button id="tab-join" type="button" class="mj-tab" role="tab" aria-selected="false">Masuk Pakai Kode</button>
+        </div>
+
+        <form id="form-create" class="mj-panel-form">
+          <div class="mj-field">
+            <label>Pilih Mode Aturan</label>
+            <div class="mj-mode-grid">
+              <label class="mj-radio-card">
+                <input type="radio" name="mode" value="hongkong" checked>
+                <span class="mj-radio-body">
+                  <strong>Hong Kong (Klasik)</strong>
+                  <span>Ramah pemula. Begitu 4 grup + 1 pasang lengkap bisa langsung menang.</span>
+                </span>
+              </label>
+              <label class="mj-radio-card">
+                <input type="radio" name="mode" value="riichi">
+                <span class="mj-radio-body">
+                  <strong>Riichi (Jepang)</strong>
+                  <span>Kompetitif dengan syarat Yaku, deklarasi Riichi, Dora, dan Furiten.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="mj-form-row">
+            <div class="mj-field">
+              <label for="select-length">Durasi Permainan</label>
+              <select id="select-length">
+                <option value="single">1 Ronde Cepat</option>
+                <option value="east" selected>Putaran Timur (4 Ronde)</option>
+                <option value="south">Timur &amp; Selatan (8 Ronde)</option>
+              </select>
+            </div>
+            <div id="wrap-min-fan" class="mj-field">
+              <label for="select-min-fan">Syarat Min. Fan (HK)</label>
+              <select id="select-min-fan">
+                <option value="0" selected>0 Fan (Bebas / Pemula)</option>
+                <option value="1">1 Fan (Santai)</option>
+                <option value="3">3 Fan (Standar HK)</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" class="mj-btn mj-btn-primary mj-btn-lg mj-full">Buat Room &amp; Undang Teman</button>
+        </form>
+
+        <form id="form-join" class="mj-panel-form hidden">
+          <div class="mj-field">
+            <label for="input-room-code">Kode Room (6 Karakter)</label>
+            <input id="input-room-code" type="text" maxlength="6" placeholder="Contoh: K7M4PX" class="mj-code-input" autocomplete="off">
+          </div>
+          <div class="mj-join-actions">
+            <button type="submit" class="mj-btn mj-btn-primary mj-btn-lg mj-full">Gabung ke Meja</button>
+            <button id="btn-join-spectate" type="button" class="mj-btn mj-btn-secondary mj-full">Masuk sebagai Penonton (Spectate)</button>
+          </div>
+        </form>
+
+        <p id="home-error" class="mj-error hidden" role="alert"></p>
+        <div id="home-spectate-offer" class="mj-spectate-offer hidden">
+          <button id="btn-offer-spectate" type="button" class="mj-btn mj-btn-gold mj-full">Tonton Meja Ini (Mode Penonton)</button>
+        </div>
+
+        <footer class="mj-home-footer">
+          <button id="btn-home-guide" type="button" class="mj-link-btn">Panduan Pemula &amp; Arti Tombol</button>
+          <span class="mj-sep">•</span>
+          <span>Bisa dimainkan 1–4 orang (kursi kosong otomatis diisi Bot)</span>
+        </footer>
+      </div>
+    </section>
+
+    <section id="screen-lobby" class="mj-screen mj-lobby hidden">
+      <div class="mj-lobby-layout">
+        <div class="mj-lobby-main">
+          <div class="mj-lobby-top">
+            <div>
+              <h2 class="mj-heading">Lobi Meja Mahjong</h2>
+              <p class="mj-muted">Bagikan link atau kode di bawah ke temanmu agar langsung masuk ke meja ini.</p>
+            </div>
+            <button id="btn-leave-lobby" type="button" class="mj-btn mj-btn-ghost">Keluar Room</button>
+          </div>
+
+          <div class="mj-room-code-bar">
+            <div>
+              <span class="mj-label-sm">Kode Room</span>
+              <div id="lobby-room-code" class="mj-room-code-val">------</div>
+            </div>
+            <div class="mj-inline-actions">
+              <button id="btn-copy-link" type="button" class="mj-btn mj-btn-gold">Salin Link Undangan</button>
+              <button id="btn-copy-code" type="button" class="mj-btn mj-btn-secondary">Salin Kode</button>
+            </div>
+          </div>
+
+          <div class="mj-lobby-settings">
+            <div class="mj-field">
+              <label for="lobby-mode">Mode Permainan</label>
+              <select id="lobby-mode">
+                <option value="hongkong">Hong Kong (Klasik)</option>
+                <option value="riichi">Riichi (Jepang)</option>
+              </select>
+            </div>
+            <div class="mj-field">
+              <label for="lobby-length">Durasi</label>
+              <select id="lobby-length">
+                <option value="single">1 Ronde Cepat</option>
+                <option value="east">Putaran Timur (4 Ronde)</option>
+                <option value="south">Timur &amp; Selatan (8 Ronde)</option>
+              </select>
+            </div>
+            <div id="lobby-min-fan-wrap" class="mj-field">
+              <label for="lobby-min-fan">Min. Fan (HK)</label>
+              <select id="lobby-min-fan">
+                <option value="0">0 Fan (Bebas)</option>
+                <option value="1">1 Fan (Santai)</option>
+                <option value="3">3 Fan (Standar)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mj-char-picker-section">
+            <span class="mj-label-sm">Pilih Karakter 3D Kamu</span>
+            <div id="lobby-char-picker" class="mj-char-picker-grid"></div>
+          </div>
+
+          <div id="lobby-seats" class="mj-seat-grid"></div>
+          <div id="lobby-spectators-bar" class="mj-spectator-strip hidden"></div>
+
+          <div class="mj-lobby-actions">
+            <button id="btn-start-game" type="button" class="mj-btn mj-btn-primary mj-btn-lg">Mulai Permainan</button>
+            <p id="lobby-start-hint" class="mj-muted">Kursi yang masih kosong akan otomatis diisi Bot saat mulai.</p>
+          </div>
+        </div>
+
+        <aside class="mj-lobby-chat">
+          <div class="mj-chat-head">
+            <h3>Obrolan Lobi</h3>
+          </div>
+          <div id="lobby-chat-list" class="mj-chat-list"></div>
+          <form id="lobby-chat-form" class="mj-chat-form">
+            <input id="lobby-chat-input" type="text" maxlength="140" placeholder="Tulis pesan..." autocomplete="off">
+            <button type="submit" class="mj-btn mj-btn-secondary">Kirim</button>
+          </form>
+        </aside>
+      </div>
+    </section>
+
+    <section id="screen-game" class="mj-screen mj-game hidden">
+      <header class="mj-topbar">
+        <div class="mj-topbar-left">
+          <span class="mj-badge-room">Room <strong id="top-room-code">------</strong></span>
+          <span id="top-mode-badge" class="mj-badge-mode">Hong Kong</span>
+          <span id="top-spectator-badge" class="mj-badge-spec hidden">Penonton: 0</span>
+          <button id="btn-top-copy" type="button" class="mj-icon-btn" title="Salin link undangan">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Undang</span>
+          </button>
+        </div>
+
+        <div class="mj-topbar-right">
+          <button id="btn-toggle-3d" type="button" class="mj-icon-btn active" title="Ubah sudut pandang meja 3D atau 2D datar">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            <span>Tampilan: 3D</span>
+          </button>
+          <button id="btn-toggle-sort" type="button" class="mj-icon-btn active" title="Atur ubin otomatis atau geser kiri/kanan secara manual">
+            <span>Urut: Otomatis</span>
+          </button>
+          <button id="btn-sort-now" type="button" class="mj-icon-btn hidden" title="Rapikan urutan ubin sekarang">
+            <span>Rapikan</span>
+          </button>
+          <button id="btn-toggle-labels" type="button" class="mj-icon-btn active" title="Tampilkan angka besar dan kode bantu di sudut ubin">
+            <span>Angka Bantu: ON</span>
+          </button>
+          <button id="btn-toggle-colorblind" type="button" class="mj-icon-btn" title="Palet kontras tinggi ramah buta warna (Okabe-Ito + bentuk simbol)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Buta Warna: OFF</span>
+          </button>
+          <button id="btn-toggle-sound" type="button" class="mj-icon-btn active" title="Pengaturan volume, efek suara, dan suara panggilan">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <span>Audio</span>
+          </button>
+          <button id="btn-toggle-emote" type="button" class="mj-icon-btn" title="Kirim reaksi ekspresi karakter di meja">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            <span>Reaksi</span>
+          </button>
+          <button id="btn-game-guide" type="button" class="mj-icon-btn mj-icon-gold" title="Panduan arti tombol dan aturan main">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Panduan Tombol</span>
+          </button>
+          <button id="btn-toggle-chat" type="button" class="mj-icon-btn" title="Buka obrolan meja">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>Chat</span>
+            <span id="chat-unread-dot" class="mj-dot hidden"></span>
+          </button>
+          <button id="btn-leave-game" type="button" class="mj-icon-btn mj-icon-danger" title="Keluar ke menu utama">
+            <span>Keluar</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="mj-table-wrap">
+        <div class="mj-scene-viewport">
+          <div id="webgl-3d-stage" class="mj-webgl-stage">
+            <div id="webgl-canvas-mount" class="mj-webgl-mount"></div>
+            <div id="hud-seat-top" class="mj-hud-seat mj-hud-top"></div>
+            <div id="hud-seat-left" class="mj-hud-seat mj-hud-left"></div>
+            <div id="hud-seat-right" class="mj-hud-seat mj-hud-right"></div>
+            <div id="bubble-top" class="mj-speech-bubble mj-bubble-top hidden"></div>
+            <div id="bubble-left" class="mj-speech-bubble mj-bubble-left hidden"></div>
+            <div id="bubble-right" class="mj-speech-bubble mj-bubble-right hidden"></div>
+            <div id="bubble-bottom" class="mj-speech-bubble mj-bubble-bottom hidden"></div>
+            <div id="hud-ticker" class="mj-hud-ticker"></div>
+            <div class="mj-camera-control">
+              <label for="slider-camera-tilt">Sudut 3D</label>
+              <input id="slider-camera-tilt" type="range" min="32" max="74" value="46">
+            </div>
+            <div id="hud-drag-drop" class="mj-drag-drop hidden" aria-live="polite">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>
+              <span id="hud-drag-text">Geser lebih tinggi untuk membuang ubin</span>
+            </div>
+            <div id="hud-hover-tile" class="mj-hud-hover hidden"></div>
+            <div id="hud-call-banner" class="mj-call-banner hidden" aria-live="polite">
+              <strong id="hud-call-word">PON!</strong>
+              <span id="hud-call-sub">Pemain</span>
+            </div>
+          </div>
+
+          <div class="mj-table-3d-shell mj-table-2d-fallback">
+            <div class="mj-table-felt">
+              <div class="mj-wall-strip mj-wall-top" aria-hidden="true"></div>
+              <div class="mj-wall-strip mj-wall-bottom" aria-hidden="true"></div>
+
+              <div id="seat-top" class="mj-opponent mj-seat-top"></div>
+              <div id="seat-left" class="mj-opponent mj-seat-left"></div>
+              <div id="seat-right" class="mj-opponent mj-seat-right"></div>
+
+              <div class="mj-center-zone">
+                <div id="discards-top" class="mj-river mj-river-top"></div>
+                <div class="mj-center-middle">
+                  <div id="discards-left" class="mj-river mj-river-side"></div>
+
+                  <div id="compass-plinth" class="mj-compass">
+                    <div class="mj-turn-led mj-led-top"></div>
+                    <div class="mj-turn-led mj-led-right"></div>
+                    <div class="mj-turn-led mj-led-bottom"></div>
+                    <div class="mj-turn-led mj-led-left"></div>
+
+                    <div class="mj-compass-round">
+                      <span id="compass-round-label">Timur 1</span>
+                      <span id="compass-wall-count" class="mj-tabular">Sisa 70</span>
+                    </div>
+                    <div id="compass-dora-wrap" class="mj-dora-box hidden">
+                      <span class="mj-dora-label">Dora</span>
+                      <div id="compass-dora-tiles" class="mj-dora-tiles"></div>
+                    </div>
+                    <div class="mj-compass-pot">
+                      <span id="compass-honba" class="mj-tabular">Honba 0</span>
+                      <span id="compass-riichi-pot" class="mj-tabular hidden">Pot 0</span>
+                    </div>
+                    <div id="compass-scores" class="mj-compass-scores"></div>
+                  </div>
+
+                  <div id="discards-right" class="mj-river mj-river-side"></div>
+                </div>
+                <div id="discards-bottom" class="mj-river mj-river-bottom"></div>
+              </div>
+
+              <div id="table-ticker" class="mj-ticker"></div>
+            </div>
+            <div class="mj-table-lip" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="mj-player-dock">
+          <div id="beginner-coach" class="mj-coach-bar">
+            <span class="mj-coach-tag">Petunjuk</span>
+            <span id="beginner-coach-text">Memuat meja...</span>
+            <button id="btn-open-guide-inline" type="button" class="mj-coach-link">Lihat Arti Semua Tombol</button>
+          </div>
+          <div class="mj-dock-meta">
+            <div id="self-plate" class="mj-self-plate"></div>
+            <div id="wait-strip" class="mj-wait-strip hidden"></div>
+            <div id="action-bar" class="mj-action-bar hidden"></div>
+          </div>
+          <div class="mj-hand-row">
+            <div id="self-hand" class="mj-self-hand"></div>
+            <div id="self-melds" class="mj-self-melds"></div>
+          </div>
+        </div>
+      </main>
+
+      <aside id="audio-popover" class="mj-popover mj-audio-popover hidden" role="dialog" aria-label="Pengaturan Audio">
+        <div class="mj-popover-head">
+          <strong>Pengaturan Audio</strong>
+          <button id="btn-close-audio" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <div class="mj-audio-row">
+          <label for="slider-volume">Volume (<span id="label-volume-pct">78%</span>)</label>
+          <input id="slider-volume" type="range" min="0" max="100" value="78">
+        </div>
+        <label class="mj-switch-row">
+          <input id="chk-sfx" type="checkbox" checked>
+          <span>Efek Suara Meja (Ubin, Dadu, Riichi)</span>
+        </label>
+        <label class="mj-switch-row">
+          <input id="chk-voice" type="checkbox" checked>
+          <span>Suara Panggilan (Pon, Chi, Kan, Riichi, Menang)</span>
+        </label>
+        <button id="btn-test-audio" type="button" class="mj-btn mj-btn-secondary mj-btn-xs mj-full">Tes Suara Panggilan</button>
+      </aside>
+
+      <aside id="emote-popover" class="mj-popover mj-emote-popover hidden" role="dialog" aria-label="Kirim Reaksi">
+        <div class="mj-popover-head">
+          <strong>Reaksi Karakter di Meja</strong>
+          <button id="btn-close-emote" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <div class="mj-emote-grid">
+          <button type="button" class="mj-emote-btn" data-emote="mantap">Mantap!</button>
+          <button type="button" class="mj-emote-btn" data-emote="semangat">Semangat!</button>
+          <button type="button" class="mj-emote-btn" data-emote="waduh">Waduh, bahaya!</button>
+          <button type="button" class="mj-emote-btn" data-emote="tunggu">Tunggu sebentar...</button>
+          <button type="button" class="mj-emote-btn" data-emote="gas">Gas terus!</button>
+          <button type="button" class="mj-emote-btn" data-emote="hoki">Hoki banget!</button>
+        </div>
+      </aside>
+
+      <aside id="game-chat-drawer" class="mj-chat-drawer hidden">
+        <div class="mj-chat-head">
+          <h3>Obrolan Meja</h3>
+          <button id="btn-close-chat" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <div id="game-chat-list" class="mj-chat-list"></div>
+        <form id="game-chat-form" class="mj-chat-form">
+          <input id="game-chat-input" type="text" maxlength="140" placeholder="Kirim pesan ke meja..." autocomplete="off">
+          <button type="submit" class="mj-btn mj-btn-secondary">Kirim</button>
+        </form>
+      </aside>
+    </section>
+
+    <div id="modal-round" class="mj-modal hidden" role="dialog" aria-modal="true">
+      <div class="mj-modal-sheet mj-modal-wide">
+        <div class="mj-modal-head">
+          <h3 id="round-modal-title">Hasil Ronde</h3>
+          <span id="round-modal-badge" class="mj-badge-mode"></span>
+        </div>
+        <div id="round-modal-body" class="mj-modal-body"></div>
+        <div class="mj-modal-foot">
+          <button id="btn-next-round" type="button" class="mj-btn mj-btn-primary mj-btn-lg">Lanjut Ronde Berikutnya</button>
+          <button id="btn-back-lobby" type="button" class="mj-btn mj-btn-secondary hidden">Kembali ke Lobi</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-guide" class="mj-modal hidden" role="dialog" aria-modal="true">
+      <div class="mj-modal-sheet mj-modal-wide">
+        <div class="mj-modal-head">
+          <h3>Panduan Pemula &amp; Arti Tombol</h3>
+          <button id="btn-close-guide" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <div class="mj-guide-tabs" role="tablist">
+          <button id="guide-tab-buttons" type="button" class="mj-guide-tab active" role="tab" aria-selected="true">Arti Tombol</button>
+          <button id="guide-tab-kanji" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Kamus Angka (一–九)</button>
+          <button id="guide-tab-rules" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Aturan &amp; Mode</button>
+        </div>
+        <div class="mj-modal-body mj-guide-body">
+          <div id="guide-panel-buttons" class="mj-btn-guide-list">
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-primary">Geser Atas / Klik 2x</span>
+              </div>
+              <div>
+                <h4>Membuang Ubin di Giliranmu</h4>
+                <p><strong>Cara 1 (Cepat):</strong> Tekan lalu <strong>geser/tarik ubin ke atas</strong> sampai indikator hijau menyala, lalu lepas untuk langsung melemparnya ke meja.<br><strong>Cara 2 (Aman):</strong> Klik 1x untuk mengecek angka ubinnya di kotak info, lalu klik sekali lagi (atau tekan tombol <strong>Buang</strong>).</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-danger">TSUMO (MENANG)</span>
+              </div>
+              <div>
+                <h4>Menang dari Ambil Sendiri</h4>
+                <p>Muncul otomatis di giliranmu jika ubin yang baru kamu ambil melengkapi <strong>4 grup + 1 pasang</strong>. Klik tombol merah ini untuk langsung memenangkan ronde (semua lawan membayar poin kepadamu).</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-danger">RON / MENANG</span>
+              </div>
+              <div>
+                <h4>Menang dari Ubin Buangan Lawan</h4>
+                <p>Muncul saat pemain lain membuang tepat ubin terakhir yang kamu tunggu. Prioritas paling tinggi — langsung klik untuk mengakhiri ronde dan mengambil poin dari pemain yang membuang ubin tersebut.</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-gold">PON</span>
+              </div>
+              <div>
+                <h4>Ambil Ubin Kembar (3 Sama)</h4>
+                <p>Muncul jika kamu sudah punya 2 ubin kembar lalu lawan mana pun membuang ubin ketiga yang sama (misal <code>7P-7P</code> lalu lawan buang <code>7P</code>). Grup Pon akan terbuka di sisi kanan tanganmu, lalu kamu harus membuang 1 ubin.</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-primary">CHI</span>
+              </div>
+              <div>
+                <h4>Ambil Urutan Angka (3 Berurutan)</h4>
+                <p>Hanya muncul dari buangan pemain tepat di <strong>sebelah kirimu</strong> untuk membentuk urutan angka satu jenis (misal <code>3M-4M-5M</code>). <em>Tips mode Riichi:</em> mengambil Chi/Pon membuka tanganmu sehingga kamu tidak bisa lagi memakai tombol Riichi.</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-gold">KAN / Upgrade KAN</span>
+              </div>
+              <div>
+                <h4>Gabungkan 4 Ubin Kembar</h4>
+                <p>Menggabungkan 4 ubin identik menjadi satu grup. Kamu langsung mendapat <strong>1 ubin bonus</strong> dari tumpukan cadangan, dan pada mode Riichi akan membuka 1 indikator Dora baru.</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-gold">RIICHI (-1000)</span>
+              </div>
+              <div>
+                <h4>Deklarasi Tinggal 1 Ubin Menang (Khusus Mode Riichi)</h4>
+                <p>Muncul bila tanganmu masih tertutup penuh (belum pernah Chi/Pon) dan kamu tinggal menunggu 1 ubin lagi menang. Setelah diklik, pilih ubin yang <strong>bercahaya kuning</strong> untuk dibuang. Tanganmu akan terkunci otomatis sampai ubin kemenangan muncul, tapi kamu langsung mendapat Yaku Riichi + bonus Ura Dora jika menang.</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-ghost">Lewati</span>
+              </div>
+              <div>
+                <h4>Abaikan Klaim Ubin Lawan</h4>
+                <p>Klik <strong>Lewati</strong> jika kamu tidak ingin mengambil ubin buangan lawan (misalnya ingin menjaga tangan tetap tertutup di mode Riichi agar bisa deklarasi Riichi).</p>
+              </div>
+            </div>
+
+            <div class="mj-btn-guide-card">
+              <div class="mj-btn-sample-wrap">
+                <span class="mj-sample-pill mj-sample-toolbar">Bar Atas Meja</span>
+              </div>
+              <div>
+                <h4>Tombol Pengaturan &amp; Aksesibilitas</h4>
+                <p><strong>Tampilan 3D/2D:</strong> ganti sudut pandang 3D atau 2D datar. <strong>Angka Bantu ON/OFF:</strong> tampilkan angka besar (<code>1M–9M</code>, <code>1P–9P</code>, <code>1S–9S</code>) di sudut ubin. <strong>Buta Warna ON/OFF:</strong> aktifkan palet kontras tinggi (biru–oranye + simbol bentuk ◆/●/║) agar mudah dibedakan tanpa bergantung pada merah vs hijau.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="guide-panel-kanji" class="hidden">
+            <p class="mj-muted" style="margin-bottom:12px;">Sulit membaca angka Mandarin di ubin Karakter (Manzu)? Cocokkan langsung di tabel ini — saat bermain, sudut kiri atas ubin Karakter juga otomatis diberi kotak angka merah/biru dan muncul keterangannya saat ubin disentuh.</p>
+            <h4 style="margin-bottom:8px;">Angka 1 sampai 9 — Ubin Karakter (Manzu / 萬)</h4>
+            <div id="kanji-cheat-manzu" class="mj-kanji-grid"></div>
+            <h4 style="margin:16px 0 8px;">Ubin Angin &amp; Naga (Huruf / Honor)</h4>
+            <div id="kanji-cheat-honors" class="mj-kanji-grid"></div>
+          </div>
+
+          <div id="guide-panel-rules" class="mj-guide-grid hidden">
+            <article>
+              <h4>Tujuan Utama</h4>
+              <p>Susun 14 ubin menjadi <strong>4 grup</strong> ditambah <strong>1 pasang kembar</strong>. Setiap grup bisa berupa:</p>
+              <ul>
+                <li><strong>Urutan (Chi / Chow):</strong> 3 angka berurutan dalam satu jenis (misal <code>2M-3M-4M</code>).</li>
+                <li><strong>Triplet (Pon / Pung):</strong> 3 ubin identik (misal <code>7P-7P-7P</code> atau 3 Naga Merah).</li>
+                <li><strong>Kuartet (Kan / Kong):</strong> 4 ubin identik + 1 ubin pengganti.</li>
+              </ul>
+            </article>
+
+            <article>
+              <h4>Perbedaan Hong Kong vs Riichi</h4>
+              <ul>
+                <li><strong>Mode Hong Kong:</strong> Paling ramah pemula. Dengan pengaturan <code>0 Fan</code>, tangan lengkap 4 grup + 1 pasang langsung boleh menang tanpa syarat pola khusus.</li>
+                <li><strong>Mode Riichi (Jepang):</strong> Wajib punya minimal <strong>1 Yaku</strong> (contoh paling mudah: <em>Riichi</em>, <em>Tanyao</em> semua angka 2–8, <em>Yakuhai</em> triplet Naga/Angin sendiri, <em>Pinfu</em> semua urutan tertutup, atau <em>Menzen Tsumo</em>).</li>
+                <li><strong>Dora (Riichi):</strong> Ubin bonus poin (+1 Han per ubin, tidak menggantikan syarat minimal 1 Yaku).</li>
+                <li><strong>Furiten (Riichi):</strong> Jika ubin yang kamu tunggu pernah kamu buang sendiri, kamu tidak bisa menang lewat <em>Ron</em> (masih bisa menang lewat <em>Tsumo</em>).</li>
+              </ul>
+            </article>
+
+            <article>
+              <h4>Arti Label Bantu di Sudut Ubin</h4>
+              <ul>
+                <li><code>1M–9M</code>: Karakter / Manzu (萬)</li>
+                <li><code>1P–9P</code>: Lingkaran / Pinzu</li>
+                <li><code>1S–9S</code>: Bambu / Souzu</li>
+                <li><code>E / S / W / N</code>: Angin Timur, Selatan, Barat, Utara</li>
+                <li><code>Wht / Grn / Red</code>: Naga Putih, Naga Hijau, Naga Merah</li>
+              </ul>
+            </article>
+
+            <article>
+              <h4>Tips Cepat untuk Pemula</h4>
+              <ul>
+                <li>Perhatikan kotak <strong>Tenpai — Menunggu</strong> di atas tanganmu: jika muncul, artinya tanganmu tinggal butuh 1 ubin lagi untuk menang!</li>
+                <li>Buang dulu ubin Angin/Naga yang sendirian, simpan ubin angka tengah (<code>3–7</code>) karena paling mudah membentuk urutan.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="mj-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

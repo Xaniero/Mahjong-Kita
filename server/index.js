@@ -1,0 +1,104 @@
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+const { RoomManager } = require('./roomManager');
+
+const PORT = Number(process.env.PORT) || 3000;
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: '*' },
+  pingInterval: 15000,
+  pingTimeout: 20000
+});
+
+const roomManager = new RoomManager(io);
+
+app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three', 'build')));
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, rooms: roomManager.rooms.size });
+});
+
+io.on('connection', (socket) => {
+  socket.on('room:create', (payload, cb) => {
+    const res = roomManager.createRoom(socket, payload);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:join', (payload, cb) => {
+    const res = roomManager.joinRoom(socket, payload);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:leave', (_payload, cb) => {
+    const res = roomManager.leaveRoom(socket);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:settings', (payload, cb) => {
+    const res = roomManager.updateSettings(socket, payload);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:toggleBot', (payload, cb) => {
+    const res = roomManager.toggleBotSeat(socket, Number(payload && payload.seat));
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:start', (_payload, cb) => {
+    const res = roomManager.startGame(socket);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:returnLobby', (_payload, cb) => {
+    const res = roomManager.returnToLobby(socket);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('game:turnAction', (payload, cb) => {
+    const res = roomManager.handleTurnAction(socket, payload || {});
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('game:claimAction', (payload, cb) => {
+    const res = roomManager.handleClaimAction(socket, payload || {});
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('game:nextRound', (_payload, cb) => {
+    const res = roomManager.handleNextRound(socket);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:chat', (payload, cb) => {
+    const res = roomManager.sendChat(socket, payload && payload.text);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:selectCharacter', (payload, cb) => {
+    const res = roomManager.selectCharacter(socket, payload && payload.characterId);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:emote', (payload, cb) => {
+    const res = roomManager.sendEmote(socket, payload && payload.emoteId);
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('disconnect', () => {
+    roomManager.handleDisconnect(socket);
+  });
+});
+
+setInterval(() => roomManager.cleanupInactiveRooms(), 1000 * 60 * 15);
+
+if (require.main === module) {
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Mahjong Multiplayer berjalan di http://localhost:${PORT}`);
+  });
+}
+
+module.exports = { app, server, io, roomManager };
