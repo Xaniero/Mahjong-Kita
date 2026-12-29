@@ -25,6 +25,7 @@ const io = new Server(server, {
 const roomManager = new RoomManager(io);
 
 app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three', 'build')));
+app.use('/vendor/peerjs', express.static(path.join(__dirname, '..', 'node_modules', 'peerjs', 'dist')));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.get('/health', (_req, res) => {

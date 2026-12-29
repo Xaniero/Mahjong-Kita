@@ -1,6 +1,7 @@
 import { createTileHTML, getTileNameId, getTileDetailInfo } from './tiles.js';
 import { WINNING_HANDS_CATALOG } from './winningHands.js';
 import { Mahjong3DScene, CHARACTER_ROSTER, getCharacterPreset } from './scene3d.js';
+import { createGameTransport } from './transport.js';
 import {
   setSoundConfig,
   getSoundConfig,
@@ -38,7 +39,7 @@ const ACTION_ICONS = {
   pass: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
 };
 
-const socket = window.io();
+const socket = createGameTransport();
 
 const state = {
   room: null,
@@ -317,7 +318,10 @@ function switchTab(tab) {
 
 function getInviteLink(roomCode) {
   const url = new URL(window.location.href);
-  url.search = `?room=${encodeURIComponent(roomCode)}`;
+  const keepP2P = new URLSearchParams(window.location.search).get('p2p') === '1';
+  url.search = keepP2P
+    ? `?p2p=1&room=${encodeURIComponent(roomCode)}`
+    : `?room=${encodeURIComponent(roomCode)}`;
   return url.toString();
 }
 
@@ -975,7 +979,7 @@ function renderGame(room) {
   const orderedHand = isSpec ? [] : getOrderedSelfHand(me);
   const doraSet = new Set(game.doraTiles || []);
 
-  el.topRoomCode.textContent = room.roomCode;
+  el.topRoomCode.textContent = socket.transportMode === 'p2p' ? `${room.roomCode} • P2P` : room.roomCode;
   el.topModeBadge.textContent = game.mode === 'riichi'
     ? 'Mode Riichi (Jepang)'
     : `Mode Hong Kong (${game.minFan} Fan)`;
@@ -1599,8 +1603,15 @@ el.formCreate.addEventListener('submit', (e) => {
       return;
     }
     saveSession({ roomCode: res.roomCode, token: res.token, playerName });
-    window.history.replaceState({}, '', `?room=${res.roomCode}`);
-    showToast(`Room ${res.roomCode} dibuat!`);
+    const keepP2P = new URLSearchParams(window.location.search).get('p2p') === '1';
+    window.history.replaceState({}, '', keepP2P ? `?p2p=1&room=${res.roomCode}` : `?room=${res.roomCode}`);
+    if (res.p2pOffline) {
+      showToast(`Room ${res.roomCode} dibuat (Mode Bot Offline — jaringan P2P tidak terjangkau).`);
+    } else if (socket.transportMode === 'p2p') {
+      showToast(`Room ${res.roomCode} siap (Mode P2P)! Biarkan tab ini terbuka selama main.`);
+    } else {
+      showToast(`Room ${res.roomCode} dibuat!`);
+    }
   });
 });
 
@@ -1619,7 +1630,8 @@ function joinRoomRequest(asSpectator = false) {
       return;
     }
     saveSession({ roomCode: res.roomCode, token: res.token, playerName, isSpectator: Boolean(res.isSpectator) });
-    window.history.replaceState({}, '', `?room=${res.roomCode}`);
+    const keepP2P = new URLSearchParams(window.location.search).get('p2p') === '1';
+    window.history.replaceState({}, '', keepP2P ? `?p2p=1&room=${res.roomCode}` : `?room=${res.roomCode}`);
     showToast(res.isSpectator ? `Masuk sebagai Penonton di room ${res.roomCode}` : `Berhasil masuk room ${res.roomCode}`);
   });
 }
@@ -2245,6 +2257,14 @@ socket.on('connect', () => {
   } catch (_) {}
   applyAccessibilityPrefs();
   syncAudioUI();
+
+  if (socket.transportMode === 'p2p') {
+    const sub = document.querySelector('.mj-subtitle');
+    if (sub) sub.textContent = `${sub.textContent} • Mode P2P Langsung (Tanpa Server Laptop)`;
+    if (el.lobbyStartHint) {
+      el.lobbyStartHint.textContent = 'Mode P2P aktif: perangkat pembuat room menjadi Host meja (biarkan layar tetap menyala selama bermain). Kursi kosong otomatis diisi Bot.';
+    }
+  }
 
   const params = new URLSearchParams(window.location.search);
   const urlRoom = (params.get('room') || '').trim().toUpperCase();

@@ -5,6 +5,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
+    "build:pages": "node scripts/build-pages.js",
     "test": "node test/run-tests.js && node test/integration.test.js"
   },
   "engines": {
@@ -12,6 +13,7 @@
   },
   "dependencies": {
     "express": "^4.21.2",
+    "peerjs": "^1.5.5",
     "socket.io": "^4.8.1",
     "three": "^0.188.0"
   }

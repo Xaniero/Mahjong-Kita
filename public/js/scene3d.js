@@ -1,4 +1,4 @@
-import * as THREE from '/vendor/three/three.module.js';
+import * as THREE from '../vendor/three/three.module.js';
 import { renderTileCanvas } from './tiles.js';
 
 const TILE_W = 0.78;
