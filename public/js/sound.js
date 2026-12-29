@@ -186,20 +186,76 @@ export function playCallChime(kind = 'pon') {
   });
 }
 
-export function playTimerTick(urgent = false) {
+export function unlockAudio() {
+  getCtx();
+}
+
+export function playTurnAlert() {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(urgent ? 1040 : 780, now);
-  gain.gain.setValueAtTime((urgent ? 0.14 : 0.08) * masterVolume, now);
-  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.065);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.07);
+  const notes = [
+    { freq: 587.33, offset: 0, dur: 0.22, gain: 0.22 },
+    { freq: 880.0, offset: 0.11, dur: 0.34, gain: 0.24 },
+    { freq: 1760.0, offset: 0.11, dur: 0.24, gain: 0.08 }
+  ];
+  notes.forEach(({ freq, offset, dur, gain: peak }) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    const start = now + offset;
+    osc.frequency.setValueAtTime(freq, start);
+    g.gain.setValueAtTime(0.0008, start);
+    g.gain.linearRampToValueAtTime(peak * masterVolume, start + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0008, start + dur);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  });
+}
+
+export function playTimerTick(level = 'warn', secondsLeft = 3) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const isUrgent = level === 'urgent' || level === true;
+
+  if (!isUrgent) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(840, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.075);
+    gain.gain.setValueAtTime(0.16 * masterVolume, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.085);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.095);
+    return;
+  }
+
+  const freqMap = { 3: 987.77, 2: 1108.73, 1: 1318.51 };
+  const gainMap = { 3: 0.2, 2: 0.23, 1: 0.27 };
+  const gapMap = { 3: 0.115, 2: 0.105, 1: 0.09 };
+  const baseFreq = freqMap[secondsLeft] || 1108.73;
+  const peak = gainMap[secondsLeft] || 0.22;
+  const gap = gapMap[secondsLeft] || 0.105;
+
+  [0, gap].forEach((offset, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const start = now + offset;
+    osc.frequency.setValueAtTime(idx === 0 ? baseFreq : baseFreq * 1.12, start);
+    gain.gain.setValueAtTime(peak * masterVolume, start);
+    gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.075);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.085);
+  });
 }
 
 export function playEmotePop() {

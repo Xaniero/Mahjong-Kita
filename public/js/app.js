@@ -3,12 +3,14 @@ import { Mahjong3DScene, CHARACTER_ROSTER, getCharacterPreset } from './scene3d.
 import {
   setSoundConfig,
   getSoundConfig,
+  unlockAudio,
   playTileClick,
   playTileDraw,
   playTileDiscard,
   playRiichiSlam,
   playDiceRoll,
   playCallChime,
+  playTurnAlert,
   playTimerTick,
   playEmotePop,
   playWinFanfare,
@@ -60,8 +62,11 @@ const state = {
   timerTargetLocalMs: 0,
   timerDurationSec: 0,
   timerType: null,
+  timerKey: null,
   timerActiveForMe: false,
-  lastTickSecond: -1
+  lastTickSecond: -1,
+  lastMyTurnKey: null,
+  lastMyClaimKey: null
 };
 
 const el = {
@@ -689,10 +694,17 @@ function syncTimerFromGame(game, isMyTurn, isSpec) {
     state.timerTargetLocalMs = 0;
     state.timerDurationSec = 0;
     state.timerType = null;
+    state.timerKey = null;
     state.timerActiveForMe = false;
     state.lastTickSecond = -1;
     if (el.turnTimerPill) el.turnTimerPill.classList.add('hidden');
     return;
+  }
+
+  const nextTimerKey = `${game.timer.type}_${game.timer.endsAt}_${game.timer.seat}`;
+  if (nextTimerKey !== state.timerKey) {
+    state.timerKey = nextTimerKey;
+    state.lastTickSecond = -1;
   }
 
   const remainingMs = Math.max(0, game.timer.endsAt - game.timer.serverNow);
@@ -703,7 +715,6 @@ function syncTimerFromGame(game, isMyTurn, isSpec) {
     (game.timer.type === 'turn' && isMyTurn) ||
     (game.timer.type === 'claim' && Boolean(game.myClaimOptions))
   );
-  state.lastTickSecond = -1;
   refreshTimerDisplay();
 }
 
@@ -725,9 +736,9 @@ function refreshTimerDisplay() {
   el.turnTimerPill.classList.toggle('is-urgent', isUrgent);
   el.turnTimerPill.classList.toggle('is-warn', isWarn);
 
-  if (state.timerActiveForMe && remSec > 0 && remSec <= 3 && remSec !== state.lastTickSecond) {
+  if (state.timerActiveForMe && remSec > 0 && remSec <= 5 && remSec !== state.lastTickSecond) {
     state.lastTickSecond = remSec;
-    playTimerTick(remSec === 1);
+    playTimerTick(remSec <= 3 ? 'urgent' : 'warn', remSec);
   }
 }
 
@@ -938,10 +949,28 @@ function renderGame(room) {
     }
     state.lastDiscardKey = discardKey;
   }
-  if (game.phase !== state.lastPhase) {
-    if (game.phase === 'CLAIM_WINDOW' && game.myClaimOptions) {
+  if (isMyTurn) {
+    const myTurnKey = `${game.roundWind}_${game.roundNumber}_${game.honba}_${game.turnSeat}_${game.wallRemaining}_${me.melds.length}_${me.discards.length}_${me.drawnTileId || 'meld'}`;
+    if (myTurnKey !== state.lastMyTurnKey) {
+      state.lastMyTurnKey = myTurnKey;
+      playTurnAlert();
+    }
+  } else {
+    state.lastMyTurnKey = null;
+  }
+
+  if (!isSpec && game.phase === 'CLAIM_WINDOW' && game.myClaimOptions) {
+    const claimKey = `${game.roundWind}_${game.roundNumber}_${game.wallRemaining}_${game.lastDiscard ? `${game.lastDiscard.seat}_${game.lastDiscard.tileType}` : 'x'}`;
+    if (claimKey !== state.lastMyClaimKey) {
+      state.lastMyClaimKey = claimKey;
       playCallChime('pon');
-    } else if (game.phase === 'ROUND_END' && game.roundResult && game.roundResult.type !== 'draw') {
+    }
+  } else {
+    state.lastMyClaimKey = null;
+  }
+
+  if (game.phase !== state.lastPhase) {
+    if (game.phase === 'ROUND_END' && game.roundResult && game.roundResult.type !== 'draw') {
       playWinFanfare();
       if (state.scene3d && state.is3D) {
         state.scene3d.triggerWinConfetti(game.roundResult.winnerSeat);
@@ -1604,8 +1633,8 @@ if (el.chkVoice) {
 
 if (el.btnTestAudio) {
   el.btnTestAudio.addEventListener('click', () => {
-    playCallChime('riichi');
-    speakCallout('riichi');
+    playTurnAlert();
+    setTimeout(() => playTimerTick('urgent', 2), 380);
   });
 }
 
@@ -1848,6 +1877,10 @@ socket.on('connect', () => {
 
 // Initialize URL invite, saved accessibility prefs & saved session banner
 (function init() {
+  const unlockOnce = () => unlockAudio();
+  window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
+  window.addEventListener('keydown', unlockOnce, { once: true, passive: true });
+
   try {
     const rawPrefs = localStorage.getItem(PREFS_KEY);
     if (rawPrefs) {
