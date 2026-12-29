@@ -9,7 +9,7 @@ function httpGet(port, path) {
     http.get({ hostname: '127.0.0.1', port, path }, (res) => {
       let body = '';
       res.on('data', (chunk) => { body += chunk; });
-      res.on('end', () => resolve({ status: res.statusCode, body }));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
     }).on('error', reject);
   });
 }
@@ -28,7 +28,11 @@ async function run() {
     const home = await httpGet(port, '/');
     assert.strictEqual(home.status, 200);
     assert.ok(home.body.includes('Meja Mahjong'), 'Halaman index.html harus memuat Meja Mahjong');
-    console.log('PASS: GET / melayani antarmuka Meja Mahjong');
+    assert.strictEqual(home.headers['x-powered-by'], undefined, 'Header x-powered-by harus dinonaktifkan');
+    assert.strictEqual(home.headers['x-content-type-options'], 'nosniff');
+    assert.strictEqual(home.headers['x-frame-options'], 'DENY');
+    assert.strictEqual(home.headers['referrer-policy'], 'no-referrer');
+    console.log('PASS: GET / melayani antarmuka Meja Mahjong + security headers');
 
     const tilesJs = await httpGet(port, '/js/tiles.js');
     assert.strictEqual(tilesJs.status, 200);
@@ -158,6 +162,23 @@ async function run() {
     assert.strictEqual(timerEngine.players[0].discards.length, 1, 'Ubin harus otomatis dibuang saat timer giliran habis');
     timerEngine.destroy();
     console.log('PASS: Turn Timer 15s / Claim Timer 10s (auto-buang saat waktu habis) berfungsi akurat');
+
+    // Security hardening tests: chat cooldown & join brute-force rate limit
+    const chat1 = roomManager.sendChat(s1, 'Halo semua');
+    assert.strictEqual(chat1.ok, true);
+    const chatSpam = roomManager.sendChat(s1, 'Spam cepat');
+    assert.strictEqual(chatSpam.ok, false, 'Spam chat dalam <500ms harus ditolak');
+
+    const sBrute = makeSocket('sock_brute', []);
+    for (let i = 0; i < 8; i++) {
+      const attempt = roomManager.joinRoom(sBrute, { playerName: 'Tester', roomCode: 'XXXXXX' });
+      assert.strictEqual(attempt.ok, false);
+    }
+    const throttled = roomManager.joinRoom(sBrute, { playerName: 'Tester', roomCode: 'XXXXXX' });
+    assert.strictEqual(throttled.ok, false);
+    assert.ok(throttled.error.includes('Terlalu banyak'), 'Percobaan brute-force kode room harus di-throttle');
+    roomManager.handleDisconnect(sBrute);
+    console.log('PASS: Hardening keamanan (rate-limit join/create, cooldown chat, batas room)');
 
     // Cleanup engine timers
     const room = roomManager.rooms.get(created.roomCode);

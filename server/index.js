@@ -5,10 +5,19 @@ const { Server } = require('socket.io');
 const { RoomManager } = require('./roomManager');
 
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: '*' },
+  maxHttpBufferSize: 16 * 1024,
   pingInterval: 15000,
   pingTimeout: 20000
 });
@@ -96,8 +105,8 @@ io.on('connection', (socket) => {
 setInterval(() => roomManager.cleanupInactiveRooms(), 1000 * 60 * 15);
 
 if (require.main === module) {
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Mahjong Multiplayer berjalan di http://localhost:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`Mahjong Multiplayer berjalan di http://${HOST}:${PORT}`);
   });
 }
 

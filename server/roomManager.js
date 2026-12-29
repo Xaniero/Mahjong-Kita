@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { MahjongGameEngine } = require('./gameEngine');
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_ROOMS = 30;
 const BOT_NAMES = ['Bot Kenji', 'Bot Mei', 'Bot Haru', 'Bot Lin'];
 const VALID_CHARACTERS = ['kitsune', 'panda', 'neko', 'dragon'];
 const EMOTE_PRESETS = {
@@ -18,7 +19,7 @@ function generateRoomCode(existing) {
   do {
     code = '';
     for (let i = 0; i < 6; i++) {
-      code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      code += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
     }
   } while (existing.has(code));
   return code;
@@ -43,9 +44,34 @@ class RoomManager {
     this.rooms = new Map();
     this.socketIndex = new Map();
     this.emoteCooldowns = new Map();
+    this.chatCooldowns = new Map();
+    this.rateBuckets = new Map();
+  }
+
+  checkRateLimit(key, windowMs, maxHits) {
+    const now = Date.now();
+    const list = (this.rateBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (list.length >= maxHits) {
+      this.rateBuckets.set(key, list);
+      return false;
+    }
+    list.push(now);
+    this.rateBuckets.set(key, list);
+    return true;
   }
 
   createRoom(socket, payload = {}) {
+    if (!payload || typeof payload !== 'object') payload = {};
+    if (!this.checkRateLimit(`create:${socket.id}`, 10000, 3)) {
+      return { ok: false, error: 'Terlalu banyak permintaan buat room. Tunggu beberapa detik.' };
+    }
+    if (this.rooms.size >= MAX_ROOMS) {
+      this.cleanupInactiveRooms();
+    }
+    if (this.rooms.size >= MAX_ROOMS) {
+      return { ok: false, error: 'Server sedang penuh (batas maksimum room aktif tercapai).' };
+    }
+
     const nameCheck = validatePlayerName(payload.playerName);
     if (!nameCheck.ok) {
       return { ok: false, error: nameCheck.error };
@@ -94,6 +120,11 @@ class RoomManager {
   }
 
   joinRoom(socket, payload = {}) {
+    if (!payload || typeof payload !== 'object') payload = {};
+    if (!this.checkRateLimit(`join:${socket.id}`, 10000, 8)) {
+      return { ok: false, error: 'Terlalu banyak percobaan masuk room. Tunggu beberapa detik.' };
+    }
+
     const code = String(payload.roomCode || '').trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) {
@@ -201,6 +232,8 @@ class RoomManager {
   }
 
   handleDisconnect(socket) {
+    this.rateBuckets.delete(`create:${socket.id}`);
+    this.rateBuckets.delete(`join:${socket.id}`);
     const info = this.socketIndex.get(socket.id);
     if (!info) return;
     this.socketIndex.delete(socket.id);
@@ -478,8 +511,15 @@ class RoomManager {
   sendChat(socket, message) {
     const ctx = this.getSocketContext(socket);
     if (!ctx) return { ok: false, error: 'Tidak berada di dalam room.' };
+    const now = Date.now();
+    const last = this.chatCooldowns.get(ctx.token) || 0;
+    if (now - last < 500) {
+      return { ok: false, error: 'Tunggu sebentar sebelum mengirim pesan lagi.' };
+    }
     const text = String(message || '').trim().slice(0, 140);
     if (!text) return { ok: false, error: 'Pesan kosong.' };
+    this.chatCooldowns.set(ctx.token, now);
+    ctx.room.lastActiveAt = now;
     const senderName = ctx.isSpectator
       ? `${(ctx.room.spectators.get(ctx.token) || {}).name || 'Penonton'} (Penonton)`
       : ((ctx.room.seats[ctx.seat] || {}).name || 'Pemain');
@@ -565,7 +605,13 @@ class RoomManager {
         this.rooms.delete(code);
       }
     }
+    const staleRateCutoff = Date.now() - 60000;
+    for (const [k, tsList] of this.rateBuckets.entries()) {
+      if (tsList.length === 0 || tsList[tsList.length - 1] < staleRateCutoff) {
+        this.rateBuckets.delete(k);
+      }
+    }
   }
 }
 
-module.exports = { RoomManager };
+module.exports = { RoomManager, MAX_ROOMS };
