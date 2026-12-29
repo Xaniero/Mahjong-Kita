@@ -1,3 +1,12 @@
+---
+title: Meja Mahjong 3D
+colorFrom: green
+colorTo: yellow
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Meja Mahjong Multiplayer (Hong Kong & Riichi)
 
 Game Mahjong tradisional 4 pemain berbasis Web (Node.js + Socket.IO) yang mendukung **2 mode permainan** dalam satu meja:
