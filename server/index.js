@@ -82,6 +82,16 @@ io.on('connection', (socket) => {
     if (typeof cb === 'function') cb(res);
   });
 
+  socket.on('room:setBotTakeover', (payload, cb) => {
+    const res = roomManager.setBotTakeover(socket, Number(payload && payload.seat), Boolean(payload && payload.enabled));
+    if (typeof cb === 'function') cb(res);
+  });
+
+  socket.on('room:resumeSeat', (_payload, cb) => {
+    const res = roomManager.resumeOwnSeat(socket);
+    if (typeof cb === 'function') cb(res);
+  });
+
   socket.on('room:chat', (payload, cb) => {
     const res = roomManager.sendChat(socket, payload && payload.text);
     if (typeof cb === 'function') cb(res);

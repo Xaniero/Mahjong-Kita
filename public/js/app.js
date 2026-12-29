@@ -124,6 +124,8 @@ const el = {
   btnToggleColorblind: document.getElementById('btn-toggle-colorblind'),
   btnToggleSound: document.getElementById('btn-toggle-sound'),
   btnToggleEmote: document.getElementById('btn-toggle-emote'),
+  btnHostSeats: document.getElementById('btn-host-seats'),
+  seatsAlertDot: document.getElementById('seats-alert-dot'),
   btnGameGuide: document.getElementById('btn-game-guide'),
   btnToggleChat: document.getElementById('btn-toggle-chat'),
   chatUnreadDot: document.getElementById('chat-unread-dot'),
@@ -183,6 +185,10 @@ const el = {
 
   emotePopover: document.getElementById('emote-popover'),
   btnCloseEmote: document.getElementById('btn-close-emote'),
+
+  seatsPopover: document.getElementById('seats-popover'),
+  btnCloseSeats: document.getElementById('btn-close-seats'),
+  seatsPopoverList: document.getElementById('seats-popover-list'),
 
   gameChatDrawer: document.getElementById('game-chat-drawer'),
   btnCloseChat: document.getElementById('btn-close-chat'),
@@ -497,17 +503,66 @@ function formatTableInspectHint(info) {
   return parts.join(' • ');
 }
 
+function countVisibleTileCopies(tileType) {
+  if (!tileType || !state.room || !state.room.game) return null;
+  const game = state.room.game;
+  const isSpec = Boolean(state.room.isSpectator || game.isSpectator);
+  let visible = 0;
+
+  for (const p of game.players || []) {
+    for (const d of p.discards || []) {
+      if (!d.claimed && d.type === tileType) visible++;
+    }
+    for (const m of p.melds || []) {
+      for (const t of m.tiles || []) {
+        if (t === tileType) visible++;
+      }
+    }
+  }
+  for (const ind of game.doraIndicators || []) {
+    if (ind === tileType) visible++;
+  }
+  if (!isSpec && game.viewerSeat >= 0) {
+    const me = game.players[game.viewerSeat];
+    for (const t of (me && me.hand) || []) {
+      if (t.type === tileType) visible++;
+    }
+  }
+  const capped = Math.min(4, visible);
+  return { visible: capped, remaining: Math.max(0, 4 - capped) };
+}
+
+function highlightMatchingTiles(tileType) {
+  if (state.scene3d) {
+    state.scene3d.setHighlightedTileType(tileType || null);
+  }
+  document.querySelectorAll('.mj-tile.is-tile-match').forEach((node) => {
+    node.classList.remove('is-tile-match');
+  });
+  if (!tileType) return;
+  const selector = `.mj-table-2d-fallback .mj-tile[data-tile-type="${tileType}"]:not(.mj-tile-back):not(.is-claimed), #self-melds .mj-tile[data-tile-type="${tileType}"]:not(.mj-tile-back)`;
+  document.querySelectorAll(selector).forEach((node) => {
+    node.classList.add('is-tile-match');
+  });
+}
+
 function updateTileInspector(tileType, extraHint = '') {
+  highlightMatchingTiles(tileType);
   if (!el.hudHoverTile) return;
   if (!tileType) {
     el.hudHoverTile.classList.add('hidden');
     return;
   }
   const info = getTileDetailInfo(tileType);
+  const counts = countVisibleTileCopies(tileType);
+  const countHtml = counts
+    ? `<span class="mj-inspector-count ${counts.remaining === 0 ? 'is-zero' : ''}">${counts.remaining === 0 ? 'Terlihat 4/4 • Habis' : `Terlihat ${counts.visible}/4 • Sisa ${counts.remaining}`}</span>`
+    : '';
   el.hudHoverTile.innerHTML = `
     <span class="mj-inspector-code">${info.short}</span>
     <span class="mj-inspector-kanji">${info.kanji}</span>
     <strong>${escapeHtml(info.title)}</strong>
+    ${countHtml}
     ${extraHint ? `<span class="mj-inspector-sub">• ${escapeHtml(extraHint)}</span>` : ''}
   `;
   el.hudHoverTile.classList.remove('hidden');
@@ -730,6 +785,49 @@ function ensureScene3D() {
   return state.scene3d;
 }
 
+function getPlayerStatusBadge(player) {
+  if (player.botTakeover) return '<span class="mj-afk-tag">BOT AFK</span>';
+  if (!player.isBot && !player.connected) return '<span class="mj-offline-tag">OFFLINE</span>';
+  if (player.isRiichi) return '<span class="mj-riichi-tag">RIICHI</span>';
+  return `<span>${player.handCount} ubin</span>`;
+}
+
+function renderHostSeatsPopover(room) {
+  if (!el.btnHostSeats || !el.seatsPopoverList) return;
+  const game = room && room.game;
+  const canManage = Boolean(room && room.isHost && game && game.phase !== 'MATCH_END');
+  el.btnHostSeats.classList.toggle('hidden', !canManage);
+  if (!canManage) {
+    if (el.seatsPopover) el.seatsPopover.classList.add('hidden');
+    return;
+  }
+
+  const hasIssue = game.players.some((p) => !p.isBot && (!p.connected || p.botTakeover));
+  if (el.seatsAlertDot) el.seatsAlertDot.classList.toggle('hidden', !hasIssue);
+
+  el.seatsPopoverList.innerHTML = game.players.map((p) => {
+    const statusText = p.isBot
+      ? 'Bot permanen'
+      : (p.botTakeover
+        ? (p.connected ? 'Dipandu Bot (AFK)' : 'Terputus • Dipandu Bot')
+        : (p.connected ? 'Terhubung' : 'Terputus (menunggu timer)'));
+    const actionBtn = p.isBot
+      ? '<span class="mj-muted" style="font-size:0.72rem;">Bot</span>'
+      : (p.botTakeover
+        ? `<button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-bot-takeover="${p.seat}" data-enable="0">Kembalikan</button>`
+        : `<button type="button" class="mj-btn mj-btn-gold mj-btn-xs" data-bot-takeover="${p.seat}" data-enable="1">Jadikan Bot</button>`);
+    return `
+      <div class="mj-seat-pop-row">
+        <div class="mj-seat-pop-info">
+          <strong>${p.seatWindShort} ${escapeHtml(p.name)}${p.seat === room.mySeat ? ' (Kamu)' : ''}</strong>
+          <span>${statusText}</span>
+        </div>
+        ${actionBtn}
+      </div>
+    `;
+  }).join('');
+}
+
 function renderHudSeatPlate(container, player, isTurn) {
   if (!container) return;
   const isDealer = player.seatWind === 0;
@@ -744,7 +842,7 @@ function renderHudSeatPlate(container, player, isTurn) {
         </div>
         <div class="mj-plate-sub">
           <span class="mj-tabular">${player.points.toLocaleString('id-ID')}</span>
-          ${player.isRiichi ? '<span class="mj-riichi-tag">RIICHI</span>' : `<span>${player.handCount} ubin</span>`}
+          ${getPlayerStatusBadge(player)}
         </div>
       </div>
     </div>
@@ -800,7 +898,7 @@ function renderOpponentSeat(container, player, isTurn) {
         </div>
         <div class="mj-plate-sub">
           <span class="mj-tabular">${player.points.toLocaleString('id-ID')}</span>
-          ${player.isRiichi ? '<span class="mj-riichi-tag">RIICHI</span>' : `<span>${player.handCount} ubin</span>`}
+          ${getPlayerStatusBadge(player)}
         </div>
       </div>
     </div>
@@ -890,6 +988,7 @@ function renderGame(room) {
   if (el.btnToggleEmote) el.btnToggleEmote.classList.toggle('hidden', isSpec);
   if (el.btnToggleSort) el.btnToggleSort.classList.toggle('hidden', isSpec);
   if (el.btnSortNow) el.btnSortNow.classList.toggle('hidden', isSpec || state.sortMode !== 'manual');
+  renderHostSeatsPopover(room);
 
   renderOpponentSeat(el.seatTop, game.players[seatTop], game.turnSeat === seatTop && game.phase === 'TURN_ACTION');
   renderOpponentSeat(el.seatLeft, game.players[seatLeft], game.turnSeat === seatLeft && game.phase === 'TURN_ACTION');
@@ -988,7 +1087,8 @@ function renderGame(room) {
       <strong>${escapeHtml(me.name)}</strong>
       <span class="mj-tabular">${me.points.toLocaleString('id-ID')} poin</span>
       ${me.isRiichi ? '<span class="mj-riichi-tag">RIICHI</span>' : ''}
-      ${isMyTurn ? '<span class="mj-badge-mode">Giliranmu</span>' : ''}
+      ${me.botTakeover ? '<span class="mj-afk-tag">BOT AFK</span>' : ''}
+      ${isMyTurn && !me.botTakeover ? '<span class="mj-badge-mode">Giliranmu</span>' : ''}
     `;
 
   if (!isSpec && game.myWaits && game.myWaits.length > 0) {
@@ -1039,6 +1139,10 @@ function renderGame(room) {
     state.scene3d.setEnabled(false);
   }
 
+  if (!isSpec && me.botTakeover) {
+    el.beginnerCoachText.textContent = 'Kursimu sedang dipandu Bot AI sementara (AFK). Klik tombol "Ambil Alih dari Bot" untuk bermain sendiri lagi.';
+    return;
+  }
   if (game.phase === 'ROUND_END' || game.phase === 'MATCH_END') {
     renderRoundOrMatchModal(room);
   } else {
@@ -1107,10 +1211,23 @@ function updateBeginnerCoach(game, me, isMyTurn, isSpec = false) {
     el.beginnerCoachText.textContent = `Mode Penonton aktif — Giliran ${active ? active.name : 'pemain'}. Pilih tombol sudut pandang di kanan untuk memutar meja.`;
     return;
   }
+  if (!isSpec && me.botTakeover) {
+    el.beginnerCoachText.textContent = 'Kursimu sedang dipandu Bot AI sementara (AFK). Klik tombol "Ambil Alih dari Bot" untuk bermain sendiri lagi.';
+    return;
+  }
   if (game.phase === 'ROUND_END' || game.phase === 'MATCH_END') {
     el.beginnerCoachText.textContent = 'Ronde selesai. Lihat rincian skor di jendela hasil lalu lanjutkan.';
     return;
   }
+  if (!isSpec && me.botTakeover && game.phase !== 'ROUND_END' && game.phase !== 'MATCH_END') {
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <span class="mj-action-prompt">Kursimu sedang dipandu Bot sementara</span>
+      <button type="button" class="mj-btn mj-btn-gold" data-turn="resume-seat">Ambil Alih dari Bot</button>
+    `;
+    return;
+  }
+
   if (game.phase === 'CLAIM_WINDOW' && game.myClaimOptions) {
     const opts = game.myClaimOptions;
     const tileName = getTileNameId(opts.tileType);
@@ -1166,6 +1283,15 @@ function renderActionBar(game, me, isMyTurn, isSpec = false) {
           ${p.seatWindShort} ${escapeHtml(p.name.slice(0, 10))}
         </button>
       `).join('')}
+    `;
+    return;
+  }
+
+  if (!isSpec && me.botTakeover && game.phase !== 'ROUND_END' && game.phase !== 'MATCH_END') {
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <span class="mj-action-prompt">Kursimu sedang dipandu Bot sementara</span>
+      <button type="button" class="mj-btn mj-btn-gold" data-turn="resume-seat">Ambil Alih dari Bot</button>
     `;
     return;
   }
@@ -1724,6 +1850,7 @@ function syncAudioUI() {
 
 el.btnToggleSound.addEventListener('click', () => {
   if (el.emotePopover) el.emotePopover.classList.add('hidden');
+  if (el.seatsPopover) el.seatsPopover.classList.add('hidden');
   el.audioPopover.classList.toggle('hidden');
 });
 
@@ -1765,7 +1892,32 @@ if (el.btnTestAudio) {
 if (el.btnToggleEmote) {
   el.btnToggleEmote.addEventListener('click', () => {
     if (el.audioPopover) el.audioPopover.classList.add('hidden');
+    if (el.seatsPopover) el.seatsPopover.classList.add('hidden');
     el.emotePopover.classList.toggle('hidden');
+  });
+}
+
+if (el.btnHostSeats) {
+  el.btnHostSeats.addEventListener('click', () => {
+    if (el.audioPopover) el.audioPopover.classList.add('hidden');
+    if (el.emotePopover) el.emotePopover.classList.add('hidden');
+    el.seatsPopover.classList.toggle('hidden');
+  });
+}
+
+if (el.btnCloseSeats) {
+  el.btnCloseSeats.addEventListener('click', () => el.seatsPopover.classList.add('hidden'));
+}
+
+if (el.seatsPopoverList) {
+  el.seatsPopoverList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-bot-takeover]');
+    if (!btn) return;
+    const seat = Number(btn.dataset.botTakeover);
+    const enabled = btn.dataset.enable === '1';
+    socket.emit('room:setBotTakeover', { seat, enabled }, (res) => {
+      if (res && !res.ok) showToast(res.error);
+    });
   });
 }
 
@@ -1972,6 +2124,13 @@ el.actionBar.addEventListener('click', (e) => {
 
   if (btn.dataset.turn) {
     const turnAct = btn.dataset.turn;
+    if (turnAct === 'resume-seat') {
+      socket.emit('room:resumeSeat', {}, (res) => {
+        if (res && !res.ok) showToast(res.error);
+        else showToast('Kamu kembali memegang kendali kursimu!');
+      });
+      return;
+    }
     if (turnAct === 'move-left' && state.selectedTileId) {
       reorderHandTile(state.selectedTileId, -1);
       return;

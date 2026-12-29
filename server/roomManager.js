@@ -138,7 +138,12 @@ class RoomManager {
         seatObj.socketId = socket.id;
         seatObj.connected = true;
         if (room.engine) {
-          room.engine.players[existingSeat].connected = true;
+          const engPlayer = room.engine.players[existingSeat];
+          engPlayer.connected = true;
+          engPlayer.consecutiveTimeouts = 0;
+          if (engPlayer.botTakeover) {
+            room.engine.setBotTakeover(existingSeat, false, `${seatObj.name} kembali terhubung dan mengambil alih kursi.`);
+          }
         }
         this.bindSocket(socket, code, existingSeat, seatObj.token, false);
         room.lastActiveAt = Date.now();
@@ -444,6 +449,36 @@ class RoomManager {
     if (ctx.isSpectator) return { ok: false, error: 'Hanya pemain yang bisa melanjutkan ronde.' };
     ctx.room.lastActiveAt = Date.now();
     return ctx.room.engine.nextRound();
+  }
+
+  setBotTakeover(socket, seatIndex, enabled) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx || !ctx.room.engine) return { ok: false, error: 'Permainan belum dimulai.' };
+    if (ctx.room.hostToken !== ctx.token) {
+      return { ok: false, error: 'Hanya Host yang bisa mengalihkan kursi ke Bot.' };
+    }
+    if (ctx.room.engine.phase === 'MATCH_END') {
+      return { ok: false, error: 'Pertandingan sudah selesai.' };
+    }
+    const target = ctx.room.engine.players[seatIndex];
+    if (!target || target.isBot) {
+      return { ok: false, error: 'Kursi tersebut tidak dapat dialihkan.' };
+    }
+    ctx.room.lastActiveAt = Date.now();
+    const msg = enabled
+      ? `Host mengaktifkan Bot sementara untuk ${target.name}.`
+      : `Host mengembalikan kendali kursi ke ${target.name}.`;
+    return ctx.room.engine.setBotTakeover(seatIndex, Boolean(enabled), msg);
+  }
+
+  resumeOwnSeat(socket) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx || !ctx.room.engine) return { ok: false, error: 'Permainan belum dimulai.' };
+    if (ctx.isSpectator) return { ok: false, error: 'Penonton tidak memiliki kursi.' };
+    const p = ctx.room.engine.players[ctx.seat];
+    if (!p || !p.botTakeover) return { ok: true, botTakeover: false };
+    ctx.room.lastActiveAt = Date.now();
+    return ctx.room.engine.setBotTakeover(ctx.seat, false, `${p.name} mengambil alih kembali kursinya.`);
   }
 
   selectCharacter(socket, characterId) {

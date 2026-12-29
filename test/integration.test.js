@@ -140,15 +140,38 @@ async function run() {
     assert.strictEqual(reconn.reconnected, true);
     assert.strictEqual(reconn.seat, 1);
 
-    // Verify Turn Timer auto-discard works cleanly
+    // Verify Host bot takeover, player resume, and auto-bot after 2 consecutive timeouts
+    const nonHostTakeover = roomManager.setBotTakeover(s2New, 0, true);
+    assert.strictEqual(nonHostTakeover.ok, false, 'Non-host tidak boleh mengalihkan kursi orang lain ke Bot');
+
+    const hostTakeover = roomManager.setBotTakeover(s1, 1, true);
+    assert.strictEqual(hostTakeover.ok, true);
+    assert.strictEqual(roomManager.rooms.get(created.roomCode).engine.players[1].botTakeover, true);
+
+    const playerResume = roomManager.resumeOwnSeat(s2New);
+    assert.strictEqual(playerResume.ok, true);
+    assert.strictEqual(roomManager.rooms.get(created.roomCode).engine.players[1].botTakeover, false);
+
+    // Reconnect should auto-resume botTakeover
+    roomManager.setBotTakeover(s1, 1, true);
+    roomManager.handleDisconnect(s2New);
+    const s2Again = makeSocket('sock_2_resume', emitted.s2);
+    roomManager.io.sockets.sockets.delete(s2New.id);
+    roomManager.io.sockets.sockets.set(s2Again.id, s2Again);
+    const reconnAuto = roomManager.joinRoom(s2Again, { roomCode: created.roomCode, token: joined.token });
+    assert.strictEqual(reconnAuto.ok, true);
+    assert.strictEqual(roomManager.rooms.get(created.roomCode).engine.players[1].botTakeover, false, 'Reconnect harus otomatis mematikan Bot sementara');
+    roomManager.io.sockets.sockets.delete(s2Again.id);
+
+    // Verify Turn Timer auto-discard & 2x consecutive timeout auto-bot takeover
     const { MahjongGameEngine } = require('../server/gameEngine');
     const timerEngine = new MahjongGameEngine({
       mode: 'hongkong',
       length: 'single',
-      turnTimeSec: 0.08,
-      claimTimeSec: 0.08,
-      timerGraceMs: 20,
-      botDelayMs: 999999,
+      turnTimeSec: 0.06,
+      claimTimeSec: 0.06,
+      timerGraceMs: 15,
+      botDelayMs: 20,
       players: [
         { id: 'h0', name: 'Human', isBot: false, connected: true },
         { id: 'b1', name: 'Bot1', isBot: true, connected: true },
@@ -158,10 +181,11 @@ async function run() {
     });
     timerEngine.startMatch();
     assert.ok(timerEngine.timerMeta && timerEngine.timerMeta.type === 'turn', 'Timer giliran harus aktif untuk pemain manusia');
-    await new Promise((r) => setTimeout(r, 170));
-    assert.strictEqual(timerEngine.players[0].discards.length, 1, 'Ubin harus otomatis dibuang saat timer giliran habis');
+    await new Promise((r) => setTimeout(r, 420));
+    assert.ok(timerEngine.players[0].discards.length >= 1, 'Ubin harus otomatis dibuang saat timer giliran habis');
+    assert.strictEqual(timerEngine.players[0].botTakeover, true, 'Setelah 2x timeout berturut-turut kursi harus otomatis dipandu Bot');
     timerEngine.destroy();
-    console.log('PASS: Turn Timer 15s / Claim Timer 10s (auto-buang saat waktu habis) berfungsi akurat');
+    console.log('PASS: Turn Timer 15s / Claim Timer 10s + Auto-Bot AFK 2x timeout + Host Seat Control berfungsi akurat');
 
     // Security hardening tests: chat cooldown & join brute-force rate limit
     const chat1 = roomManager.sendChat(s1, 'Halo semua');

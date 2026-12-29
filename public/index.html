@@ -248,6 +248,11 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
             <span>Reaksi</span>
           </button>
+          <button id="btn-host-seats" type="button" class="mj-icon-btn hidden" title="Kelola kursi pemain AFK atau terputus (khusus Host)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Kursi</span>
+            <span id="seats-alert-dot" class="mj-dot hidden"></span>
+          </button>
           <button id="btn-game-guide" type="button" class="mj-icon-btn mj-icon-gold" title="Panduan tombol, winning hands, dan aturan main">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span>Panduan</span>
@@ -393,6 +398,15 @@
           <button type="button" class="mj-emote-btn" data-emote="gas">Gas terus!</button>
           <button type="button" class="mj-emote-btn" data-emote="hoki">Hoki banget!</button>
         </div>
+      </aside>
+
+      <aside id="seats-popover" class="mj-popover mj-seats-popover hidden" role="dialog" aria-label="Kelola Kursi Pemain">
+        <div class="mj-popover-head">
+          <strong>Kelola Kursi (Host)</strong>
+          <button id="btn-close-seats" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <p class="mj-muted" style="font-size:0.76rem;margin:0;">Alihkan teman yang AFK/terputus ke Bot sementara agar meja tidak menunggu timer. Mereka tetap bisa masuk kembali kapan saja.</p>
+        <div id="seats-popover-list" class="mj-seats-pop-list"></div>
       </aside>
 
       <aside id="game-chat-drawer" class="mj-chat-drawer hidden">

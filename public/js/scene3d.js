@@ -474,6 +474,9 @@ export class Mahjong3DScene {
     this.textureCache = new Map();
     this.interactiveMeshes = [];
     this.inspectableMeshes = [];
+    this.tableTilesByType = new Map();
+    this.highlightedTileType = null;
+    this.matchHighlights = [];
     this.handEntries = new Map();
     this.handVisualState = new Map();
     this.characters = [];
@@ -937,6 +940,34 @@ export class Mahjong3DScene {
     this.inspectRing.visible = false;
     tableGroup.add(this.inspectRing);
 
+    const hlCanvas = document.createElement('canvas');
+    hlCanvas.width = 128;
+    hlCanvas.height = 160;
+    const hctx = hlCanvas.getContext('2d');
+    hctx.fillStyle = 'rgba(94, 240, 194, 0.24)';
+    hctx.fillRect(0, 0, 128, 160);
+    hctx.strokeStyle = '#5ef0c2';
+    hctx.lineWidth = 12;
+    hctx.strokeRect(6, 6, 116, 148);
+    const hlTex = new THREE.CanvasTexture(hlCanvas);
+    hlTex.colorSpace = THREE.SRGBColorSpace;
+    const hlGeo = new THREE.PlaneGeometry(TILE_W * 1.08, TILE_H * 1.08);
+    const hlMat = new THREE.MeshBasicMaterial({
+      map: hlTex,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this.matchHighlights = [];
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(hlGeo, hlMat);
+      m.visible = false;
+      m.renderOrder = 10;
+      tableGroup.add(m);
+      this.matchHighlights.push(m);
+    }
+
     // Glowing 3D Drag-to-Discard drop zone pad on the felt
     const dropPadGeo = new THREE.PlaneGeometry(5.8, 2.2);
     dropPadGeo.rotateX(-Math.PI / 2);
@@ -1156,6 +1187,12 @@ export class Mahjong3DScene {
       frontMesh.userData.inspectInfo = options.inspectInfo;
       backMesh.userData.inspectInfo = options.inspectInfo;
       this.inspectableMeshes.push(frontMesh, backMesh);
+      if (!options.inspectInfo.isClaimed) {
+        if (!this.tableTilesByType.has(type)) {
+          this.tableTilesByType.set(type, []);
+        }
+        this.tableTilesByType.get(type).push({ group, scale });
+      }
     }
 
     return group;
@@ -1753,6 +1790,7 @@ export class Mahjong3DScene {
 
     const doraSet = new Set(game.doraTiles || []);
     this.inspectableMeshes = [];
+    this.tableTilesByType.clear();
     this.positionCharactersForViewer(game);
     this.updateCompassCanvas(game);
     this.updateTurnBars(game);
@@ -1761,6 +1799,37 @@ export class Mahjong3DScene {
     this.renderDiscards(game, doraSet);
     this.renderOpponents(game, doraSet);
     this.renderSelfHand(game, doraSet, this.lastOrderedHand);
+    this.refreshMatchHighlights();
+  }
+
+  setHighlightedTileType(tileType) {
+    const next = tileType || null;
+    if (this.highlightedTileType === next) return;
+    this.highlightedTileType = next;
+    this.refreshMatchHighlights();
+  }
+
+  refreshMatchHighlights() {
+    if (!this.matchHighlights || this.matchHighlights.length === 0) return;
+    for (const m of this.matchHighlights) m.visible = false;
+    if (!this.highlightedTileType) return;
+
+    const list = this.tableTilesByType.get(this.highlightedTileType) || [];
+    const localFacePos = new THREE.Vector3(0, 0, TILE_D / 2 + 0.03);
+    const worldPos = new THREE.Vector3();
+    const worldQuat = new THREE.Quaternion();
+
+    for (let i = 0; i < Math.min(list.length, this.matchHighlights.length); i++) {
+      const { group, scale } = list[i];
+      group.updateWorldMatrix(true, false);
+      worldPos.copy(localFacePos).applyMatrix4(group.matrixWorld);
+      group.getWorldQuaternion(worldQuat);
+      const hl = this.matchHighlights[i];
+      hl.position.copy(worldPos);
+      hl.quaternion.copy(worldQuat);
+      hl.scale.setScalar(scale);
+      hl.visible = true;
+    }
   }
 
   setTilt(deg) {

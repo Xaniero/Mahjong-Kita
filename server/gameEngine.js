@@ -66,6 +66,8 @@ class MahjongGameEngine {
       name: p.name,
       characterId: p.characterId || ['kitsune', 'panda', 'neko', 'dragon'][idx % 4],
       isBot: Boolean(p.isBot),
+      botTakeover: false,
+      consecutiveTimeouts: 0,
       connected: p.isBot ? true : Boolean(p.connected),
       points: DEFAULT_START_POINTS[this.mode],
       seatWind: idx,
@@ -95,11 +97,52 @@ class MahjongGameEngine {
     this.timerMeta = null;
   }
 
+  isSeatBotControlled(seatIndex) {
+    const p = this.players[seatIndex];
+    return Boolean(p && (p.isBot || p.botTakeover));
+  }
+
+  setBotTakeover(seatIndex, enabled, logMsg = '') {
+    const p = this.players[seatIndex];
+    if (!p) return { ok: false, error: 'Kursi tidak valid.' };
+    if (p.isBot) return { ok: false, error: 'Kursi ini sudah merupakan Bot permanen.' };
+    const nextVal = Boolean(enabled);
+    p.botTakeover = nextVal;
+    p.consecutiveTimeouts = 0;
+
+    if (logMsg) {
+      this.addLog(logMsg);
+    } else {
+      this.addLog(nextVal
+        ? `${p.name} sementara dipandu Bot AI.`
+        : `${p.name} mengambil alih kembali kursinya.`);
+    }
+
+    if (this.phase === 'TURN_ACTION' && this.turnSeat === seatIndex) {
+      if (nextVal) {
+        this.clearActionTimer();
+        this.scheduleBotIfNeeded();
+      } else {
+        this.clearBotTimer();
+        this.startTurnTimerIfHuman();
+      }
+    } else if (this.phase === 'CLAIM_WINDOW' && this.pendingClaims.has(seatIndex) && !this.claimResponses.has(seatIndex)) {
+      if (nextVal) {
+        this.scheduleBotIfNeeded();
+      } else {
+        this.clearBotTimer();
+        this.startClaimTimerIfHuman();
+      }
+    }
+
+    this.emitState();
+    return { ok: true, botTakeover: nextVal };
+  }
+
   startTurnTimerIfHuman() {
     this.clearActionTimer();
     if (this.phase !== 'TURN_ACTION' || this.turnTimeSec <= 0) return;
-    const active = this.players[this.turnSeat];
-    if (!active || active.isBot) return;
+    if (this.isSeatBotControlled(this.turnSeat)) return;
 
     const seq = this.turnSequence;
     const seat = this.turnSeat;
@@ -115,9 +158,14 @@ class MahjongGameEngine {
       if (this.phase !== 'TURN_ACTION' || this.turnSeat !== seat || this.turnSequence !== seq) return;
       const p = this.players[seat];
       if (!p || p.hand.length === 0) return;
+      p.consecutiveTimeouts = (p.consecutiveTimeouts || 0) + 1;
       const fallbackTile = p.drawnTile || p.hand[p.hand.length - 1];
       this.addLog(`Waktu ${p.name} habis — ubin dibuang otomatis.`);
-      this.handleTurnAction(seat, { action: 'discard', tileId: fallbackTile.id });
+      if (!p.isBot && !p.botTakeover && p.consecutiveTimeouts >= 2) {
+        p.botTakeover = true;
+        this.addLog(`${p.name} tidak merespons 2x — sementara dipandu Bot AI.`);
+      }
+      this.handleTurnAction(seat, { action: 'discard', tileId: fallbackTile.id, isAutoTimeout: true });
     }, durationMs + this.timerGraceMs);
   }
 
@@ -126,7 +174,7 @@ class MahjongGameEngine {
     if (this.phase !== 'CLAIM_WINDOW' || this.claimTimeSec <= 0) return;
     let hasHumanPending = false;
     for (const seat of this.pendingClaims.keys()) {
-      if (!this.players[seat].isBot && !this.claimResponses.has(seat)) {
+      if (!this.isSeatBotControlled(seat) && !this.claimResponses.has(seat)) {
         hasHumanPending = true;
         break;
       }
@@ -147,7 +195,7 @@ class MahjongGameEngine {
       for (const seat of Array.from(this.pendingClaims.keys())) {
         if (this.phase !== 'CLAIM_WINDOW') break;
         if (!this.claimResponses.has(seat)) {
-          this.handleClaimAction(seat, { action: 'pass' });
+          this.handleClaimAction(seat, { action: 'pass', isAutoTimeout: true });
         }
       }
     }, durationMs + this.timerGraceMs);
@@ -352,6 +400,12 @@ class MahjongGameEngine {
     }
 
     const player = this.players[seatIndex];
+    if (!player.isBot && !payload.isAutoTimeout && !payload.isBotAction) {
+      player.consecutiveTimeouts = 0;
+      if (player.botTakeover) {
+        player.botTakeover = false;
+      }
+    }
     const actions = this.getAvailableTurnActions(seatIndex);
 
     if (payload.action === 'tsumo') {
@@ -556,6 +610,14 @@ class MahjongGameEngine {
     }
     if (this.claimResponses.has(seatIndex)) {
       return { ok: false, error: 'Pilihanmu sudah dicatat.' };
+    }
+
+    const player = this.players[seatIndex];
+    if (!player.isBot && !payload.isAutoTimeout && !payload.isBotAction) {
+      player.consecutiveTimeouts = 0;
+      if (player.botTakeover) {
+        player.botTakeover = false;
+      }
     }
 
     const action = payload.action;
@@ -895,11 +957,12 @@ class MahjongGameEngine {
     this.clearBotTimer();
 
     if (this.phase === 'TURN_ACTION') {
-      const activePlayer = this.players[this.turnSeat];
-      if (activePlayer && activePlayer.isBot) {
+      if (this.isSeatBotControlled(this.turnSeat)) {
+        const seat = this.turnSeat;
         this.botTimer = setTimeout(() => {
-          const decision = chooseBotTurnAction(this, this.turnSeat);
-          this.handleTurnAction(this.turnSeat, decision);
+          if (this.phase !== 'TURN_ACTION' || this.turnSeat !== seat || !this.isSeatBotControlled(seat)) return;
+          const decision = chooseBotTurnAction(this, seat);
+          this.handleTurnAction(seat, { ...decision, isBotAction: true });
         }, this.botDelayMs);
       }
       return;
@@ -908,7 +971,7 @@ class MahjongGameEngine {
     if (this.phase === 'CLAIM_WINDOW') {
       const pendingBots = [];
       for (const [seat, opts] of this.pendingClaims.entries()) {
-        if (this.players[seat].isBot && !this.claimResponses.has(seat)) {
+        if (this.isSeatBotControlled(seat) && !this.claimResponses.has(seat)) {
           pendingBots.push({ seat, opts });
         }
       }
@@ -916,9 +979,9 @@ class MahjongGameEngine {
         this.botTimer = setTimeout(() => {
           for (const { seat, opts } of pendingBots) {
             if (this.phase !== 'CLAIM_WINDOW') break;
-            if (!this.claimResponses.has(seat)) {
+            if (!this.claimResponses.has(seat) && this.isSeatBotControlled(seat)) {
               const decision = chooseBotClaimAction(this, seat, opts);
-              this.handleClaimAction(seat, decision);
+              this.handleClaimAction(seat, { ...decision, isBotAction: true });
             }
           }
         }, Math.min(this.botDelayMs, 450));
@@ -1007,6 +1070,7 @@ class MahjongGameEngine {
         name: p.name,
         characterId: p.characterId,
         isBot: p.isBot,
+        botTakeover: Boolean(p.botTakeover),
         connected: p.connected,
         points: p.points,
         seatWind: p.seatWind,

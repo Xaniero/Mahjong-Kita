@@ -1047,6 +1047,29 @@ body.colorblind-mode .mj-inspector-code {
   font-size: 0.76rem;
 }
 
+.mj-inspector-count {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(94, 240, 194, 0.16);
+  border: 1px solid rgba(94, 240, 194, 0.55);
+  color: #7bf5cf;
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-inspector-count.is-zero {
+  background: rgba(255, 93, 115, 0.2);
+  border-color: rgba(255, 93, 115, 0.65);
+  color: #ff9eaa;
+}
+
+.mj-tile.is-tile-match {
+  box-shadow: 0 0 0 2.5px #5ef0c2, 0 0 14px rgba(94, 240, 194, 0.68) !important;
+  filter: brightness(1.08);
+  z-index: 6;
+}
+
 .mj-call-banner {
   position: absolute;
   top: 40%;
@@ -2004,6 +2027,67 @@ body.hide-tile-labels:not(.colorblind-mode) .mj-tile-label {
   transform: translateY(-2px);
   border-color: var(--brass);
   background: rgba(255, 209, 102, 0.18);
+}
+
+.mj-seats-popover {
+  width: 310px;
+}
+
+.mj-seats-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mj-seat-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 209, 102, 0.16);
+}
+
+.mj-seat-pop-info {
+  min-width: 0;
+}
+
+.mj-seat-pop-info strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--ivory-top);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mj-seat-pop-info span {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.mj-afk-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 193, 7, 0.22);
+  border: 1px solid rgba(255, 193, 7, 0.6);
+  color: #ffd86b;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.mj-offline-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 93, 115, 0.22);
+  border: 1px solid rgba(255, 93, 115, 0.6);
+  color: #ff9eaa;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
 }
 
 /* Chat drawer */
