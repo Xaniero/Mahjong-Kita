@@ -507,6 +507,20 @@ function requestPublicRooms() {
 }
 
 function renderLobby(room) {
+  el.modalRound.classList.add('hidden');
+  if (el.modalHistory) el.modalHistory.classList.add('hidden');
+  closeAllPopovers();
+  if (state.scene3d) state.scene3d.setEnabled(false);
+  state.lastPhase = null;
+  state.selectedTileId = null;
+  state.riichiSelectMode = false;
+  state.lastLogId = null;
+  state.lastRoundKey = null;
+  state.lastDrawnId = null;
+  state.lastDiscardKey = null;
+  state.lastMyTurnKey = null;
+  state.lastMyClaimKey = null;
+
   showScreen('lobby');
   el.lobbyRoomCode.textContent = room.roomCode;
   if (el.lobbyRoomTitle) {
@@ -965,12 +979,19 @@ function renderScoreChartSVG(players = [], initialPoints = 20000, roundHistory =
     return '<p class="mj-muted" style="margin:0;">Belum ada ronde yang selesai untuk ditampilkan di grafik.</p>';
   }
 
+  const fallbackColors = ['#ff7b47', '#2ec4b6', '#5aa9ff', '#c77dff', '#ffd166', '#ff5d73'];
+  const usedColors = new Set();
   const series = players.map((p, idx) => {
     const preset = getCharacterPreset(p.characterId, idx);
+    let color = preset.accent;
+    if (usedColors.has(color)) {
+      color = fallbackColors.find((c) => !usedColors.has(c)) || preset.accent;
+    }
+    usedColors.add(color);
     const values = [initialPoints, ...roundHistory.map((r) => (r.pointsAfter && r.pointsAfter[idx] !== undefined ? r.pointsAfter[idx] : initialPoints))];
     return {
       name: p.name,
-      color: preset.accent,
+      color,
       values
     };
   });
