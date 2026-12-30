@@ -14,6 +14,7 @@ import {
   playDiceRoll,
   playCallChime,
   playTurnAlert,
+  playRonAlert,
   playTimerTick,
   playEmotePop,
   playWinFanfare,
@@ -56,6 +57,7 @@ const state = {
   lastDrawnId: null,
   showLabels: true,
   colorblind: false,
+  turnNotify: true,
   sortMode: 'auto',
   manualOrder: [],
   spectatorPerspective: 0,
@@ -210,7 +212,11 @@ const el = {
   labelVolumePct: document.getElementById('label-volume-pct'),
   chkSfx: document.getElementById('chk-sfx'),
   chkVoice: document.getElementById('chk-voice'),
+  chkTurnNotify: document.getElementById('chk-turn-notify'),
   btnTestAudio: document.getElementById('btn-test-audio'),
+  turnNotifyFlash: document.getElementById('turn-notify-flash'),
+  turnNotifyPill: document.getElementById('turn-notify-pill'),
+  playerDock: document.querySelector('.mj-player-dock'),
 
   emotePopover: document.getElementById('emote-popover'),
   btnCloseEmote: document.getElementById('btn-close-emote'),
@@ -321,6 +327,94 @@ function getWinClimaxInfo(mode, roundResult) {
     return { tier: 'big', word: `MANTAP! ${han} FAN`, sub: `${winnerName} • ${winType}`, color: '#ffd166' };
   }
   return { tier: 'normal', word: `${winType.toUpperCase()}!`, sub: `${winnerName} • ${han} Fan`, color: '#ff5d73' };
+}
+
+let turnFlashTimer = null;
+let turnCueTimer = null;
+let titleBlinkTimer = null;
+const DEFAULT_PAGE_TITLE = typeof document !== 'undefined' ? document.title : 'Mahjong Kita';
+
+function stopTitleBlink() {
+  if (titleBlinkTimer) {
+    clearInterval(titleBlinkTimer);
+    titleBlinkTimer = null;
+  }
+  if (typeof document !== 'undefined') {
+    document.title = DEFAULT_PAGE_TITLE;
+  }
+}
+
+function startTitleBlink(prefix) {
+  if (typeof document === 'undefined' || !document.hidden) return;
+  stopTitleBlink();
+  let flip = true;
+  document.title = `${prefix} — Mahjong Kita`;
+  titleBlinkTimer = setInterval(() => {
+    if (!document.hidden) {
+      stopTitleBlink();
+      return;
+    }
+    flip = !flip;
+    document.title = flip ? `${prefix} — Mahjong Kita` : DEFAULT_PAGE_TITLE;
+  }, 900);
+}
+
+function triggerVibration(pattern) {
+  if (!state.turnNotify) return;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch (_) {}
+}
+
+function triggerTurnNotification(kind = 'turn') {
+  const isRon = kind === 'ron';
+  const isClaim = kind === 'claim';
+
+  if (isRon) {
+    triggerVibration([90, 45, 90, 45, 130]);
+    startTitleBlink('[BISA MENANG!]');
+  } else if (isClaim) {
+    triggerVibration([45, 35, 55]);
+    startTitleBlink('[KLAIM UBIN]');
+  } else {
+    triggerVibration([70, 45, 95]);
+    startTitleBlink('[GILIRANMU!]');
+  }
+
+  if (!state.turnNotify) return;
+
+  if (el.turnNotifyFlash) {
+    el.turnNotifyFlash.classList.remove('hidden', 'is-turn', 'is-claim', 'is-ron');
+    void el.turnNotifyFlash.offsetWidth;
+    el.turnNotifyFlash.classList.add(isRon ? 'is-ron' : (isClaim ? 'is-claim' : 'is-turn'));
+    clearTimeout(turnFlashTimer);
+    turnFlashTimer = setTimeout(() => {
+      el.turnNotifyFlash.classList.add('hidden');
+      el.turnNotifyFlash.classList.remove('is-turn', 'is-claim', 'is-ron');
+    }, isRon ? 1300 : 980);
+  }
+
+  if (el.turnNotifyPill) {
+    const text = isRon ? 'BISA RON / MENANG!' : (isClaim ? 'OPSI KLAIM TERSEDIA' : 'GILIRANMU!');
+    el.turnNotifyPill.textContent = text;
+    el.turnNotifyPill.classList.remove('hidden', 'is-claim', 'is-ron');
+    void el.turnNotifyPill.offsetWidth;
+    if (isRon) el.turnNotifyPill.classList.add('is-ron');
+    else if (isClaim) el.turnNotifyPill.classList.add('is-claim');
+    clearTimeout(turnCueTimer);
+    turnCueTimer = setTimeout(() => {
+      el.turnNotifyPill.classList.add('hidden');
+      el.turnNotifyPill.classList.remove('is-claim', 'is-ron');
+    }, 1300);
+  }
+
+  if (el.playerDock) {
+    el.playerDock.classList.remove('is-turn-nudge');
+    void el.playerDock.offsetWidth;
+    el.playerDock.classList.add('is-turn-nudge');
+  }
 }
 
 let toastTimer = null;
@@ -507,6 +601,7 @@ function requestPublicRooms() {
 }
 
 function renderLobby(room) {
+  stopTitleBlink();
   el.modalRound.classList.add('hidden');
   if (el.modalHistory) el.modalHistory.classList.add('hidden');
   closeAllPopovers();
@@ -1137,6 +1232,7 @@ function savePrefs() {
     localStorage.setItem(PREFS_KEY, JSON.stringify({
       colorblind: state.colorblind,
       showLabels: state.showLabels,
+      turnNotify: state.turnNotify,
       sfxEnabled: audio.sfxEnabled,
       voiceEnabled: audio.voiceEnabled,
       volume: audio.volume
@@ -1419,6 +1515,7 @@ function refreshTimerDisplay() {
   if (state.timerActiveForMe && remSec > 0 && remSec <= 5 && remSec !== state.lastTickSecond) {
     state.lastTickSecond = remSec;
     playTimerTick(remSec <= 3 ? 'urgent' : 'warn', remSec);
+    if (remSec <= 3) triggerVibration(35);
   }
 }
 
@@ -1652,6 +1749,7 @@ function renderGame(room) {
     if (myTurnKey !== state.lastMyTurnKey) {
       state.lastMyTurnKey = myTurnKey;
       playTurnAlert();
+      triggerTurnNotification('turn');
     }
   } else {
     state.lastMyTurnKey = null;
@@ -1661,10 +1759,20 @@ function renderGame(room) {
     const claimKey = `${game.roundWind}_${game.roundNumber}_${game.wallRemaining}_${game.lastDiscard ? `${game.lastDiscard.seat}_${game.lastDiscard.tileType}` : 'x'}`;
     if (claimKey !== state.lastMyClaimKey) {
       state.lastMyClaimKey = claimKey;
-      playCallChime('pon');
+      if (game.myClaimOptions.canRon) {
+        playRonAlert();
+        triggerTurnNotification('ron');
+      } else {
+        playCallChime('pon');
+        triggerTurnNotification('claim');
+      }
     }
   } else {
     state.lastMyClaimKey = null;
+  }
+
+  if (!isMyTurn && !(game.phase === 'CLAIM_WINDOW' && game.myClaimOptions)) {
+    stopTitleBlink();
   }
 
   if (game.phase !== state.lastPhase) {
@@ -2264,6 +2372,7 @@ el.btnStartGame.addEventListener('click', () => {
 });
 
 function leaveCurrentRoom() {
+  stopTitleBlink();
   closeAllPopovers();
   socket.emit('room:leave', {}, () => {
     clearSession();
@@ -2446,6 +2555,7 @@ function syncAudioUI() {
   if (el.labelVolumePct) el.labelVolumePct.textContent = `${Math.round(cfg.volume * 100)}%`;
   if (el.chkSfx) el.chkSfx.checked = cfg.sfxEnabled;
   if (el.chkVoice) el.chkVoice.checked = cfg.voiceEnabled;
+  if (el.chkTurnNotify) el.chkTurnNotify.checked = state.turnNotify;
 }
 
 el.btnToggleSound.addEventListener('click', () => togglePopover(el.audioPopover, el.btnToggleSound));
@@ -2475,9 +2585,18 @@ if (el.chkVoice) {
   });
 }
 
+if (el.chkTurnNotify) {
+  el.chkTurnNotify.addEventListener('change', (e) => {
+    state.turnNotify = e.target.checked;
+    savePrefs();
+    showToast(state.turnNotify ? 'Notifikasi getar & kedip giliran aktif.' : 'Notifikasi getar & kedip giliran dimatikan.');
+  });
+}
+
 if (el.btnTestAudio) {
   el.btnTestAudio.addEventListener('click', () => {
     playTurnAlert();
+    triggerTurnNotification('turn');
     setTimeout(() => playTimerTick('urgent', 2), 380);
   });
 }
@@ -2901,6 +3020,9 @@ socket.on('connect', () => {
   const unlockOnce = () => unlockAudio();
   window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
   window.addEventListener('keydown', unlockOnce, { once: true, passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) stopTitleBlink();
+  });
 
   try {
     const rawPrefs = localStorage.getItem(PREFS_KEY);
@@ -2908,6 +3030,7 @@ socket.on('connect', () => {
       const prefs = JSON.parse(rawPrefs);
       if (typeof prefs.colorblind === 'boolean') state.colorblind = prefs.colorblind;
       if (typeof prefs.showLabels === 'boolean') state.showLabels = prefs.showLabels;
+      if (typeof prefs.turnNotify === 'boolean') state.turnNotify = prefs.turnNotify;
       setSoundConfig({
         sfxEnabled: typeof prefs.sfxEnabled === 'boolean' ? prefs.sfxEnabled : true,
         voiceEnabled: typeof prefs.voiceEnabled === 'boolean' ? prefs.voiceEnabled : true,

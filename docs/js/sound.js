@@ -215,6 +215,32 @@ export function playTurnAlert() {
   });
 }
 
+export function playRonAlert() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const notes = [
+    { freq: 783.99, offset: 0, dur: 0.2, gain: 0.24 },
+    { freq: 1046.5, offset: 0.09, dur: 0.24, gain: 0.26 },
+    { freq: 1318.5, offset: 0.18, dur: 0.34, gain: 0.26 },
+    { freq: 1567.98, offset: 0.26, dur: 0.38, gain: 0.2 }
+  ];
+  notes.forEach(({ freq, offset, dur, gain: peak }) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    const start = now + offset;
+    osc.frequency.setValueAtTime(freq, start);
+    g.gain.setValueAtTime(0.0008, start);
+    g.gain.linearRampToValueAtTime(peak * masterVolume, start + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0008, start + dur);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  });
+}
+
 export function playTimerTick(level = 'warn', secondsLeft = 3) {
   const ctx = getCtx();
   if (!ctx) return;

@@ -3589,3 +3589,102 @@ body.hide-tile-labels:not(.colorblind-mode) .mj-tile-label {
   background: #b82924;
   color: #ffffff;
 }
+
+.mj-turn-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+}
+
+.mj-turn-flash.is-turn {
+  box-shadow:
+    inset 0 0 56px rgba(255, 209, 102, 0.78),
+    inset 0 0 16px rgba(46, 196, 182, 0.58);
+  animation: mjEdgeFlash 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mj-turn-flash.is-claim {
+  box-shadow:
+    inset 0 0 54px rgba(46, 196, 182, 0.78),
+    inset 0 0 16px rgba(255, 209, 102, 0.52);
+  animation: mjEdgeFlash 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mj-turn-flash.is-ron {
+  box-shadow:
+    inset 0 0 68px rgba(255, 93, 115, 0.88),
+    inset 0 0 22px rgba(255, 209, 102, 0.72);
+  animation: mjEdgeFlashDouble 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mj-turn-cue {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 20px;
+  border-radius: 99px;
+  background: rgba(16, 34, 28, 0.95);
+  border: 2px solid var(--brass);
+  color: #ffe8a3;
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 44;
+  white-space: nowrap;
+  animation: mjTurnCuePop 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mj-turn-cue.is-claim {
+  border-color: #2ec4b6;
+  color: #a6f7eb;
+}
+
+.mj-turn-cue.is-ron {
+  background: rgba(74, 16, 26, 0.96);
+  border-color: #ff5d73;
+  color: #ffd5db;
+}
+
+.mj-player-dock.is-turn-nudge {
+  animation: mjDockNudge 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mjEdgeFlash {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes mjEdgeFlashDouble {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  45% { opacity: 0.28; }
+  68% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes mjTurnCuePop {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(0.92); }
+  16% { opacity: 1; transform: translate(-50%, 0) scale(1.03); }
+  28% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -6px) scale(0.97); }
+}
+
+@keyframes mjDockNudge {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-4px, -2px, 0); }
+  45% { transform: translate3d(4px, 0, 0); }
+  70% { transform: translate3d(-2px, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-player-dock.is-turn-nudge {
+    animation: none;
+  }
+}

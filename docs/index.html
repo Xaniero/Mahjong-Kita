@@ -515,7 +515,11 @@
           <input id="chk-voice" type="checkbox" checked>
           <span>Suara Panggilan (Pon, Chi, Kan, Riichi, Menang)</span>
         </label>
-        <button id="btn-test-audio" type="button" class="mj-btn mj-btn-secondary mj-btn-xs mj-full">Tes Suara Panggilan</button>
+        <label class="mj-switch-row">
+          <input id="chk-turn-notify" type="checkbox" checked>
+          <span>Getar HP &amp; Kedip Layar Saat Giliran</span>
+        </label>
+        <button id="btn-test-audio" type="button" class="mj-btn mj-btn-secondary mj-btn-xs mj-full">Tes Suara &amp; Notifikasi</button>
       </aside>
 
       <aside id="emote-popover" class="mj-popover mj-emote-popover hidden" role="dialog" aria-label="Kirim Reaksi">
@@ -541,6 +545,9 @@
         <p class="mj-muted" style="font-size:0.76rem;margin:0;">Alihkan teman yang AFK/terputus ke Bot sementara agar meja tidak menunggu timer. Mereka tetap bisa masuk kembali kapan saja.</p>
         <div id="seats-popover-list" class="mj-seats-pop-list"></div>
       </aside>
+
+      <div id="turn-notify-flash" class="mj-turn-flash hidden" aria-hidden="true"></div>
+      <div id="turn-notify-pill" class="mj-turn-cue hidden" aria-live="polite"></div>
 
       <aside id="game-chat-drawer" class="mj-chat-drawer hidden">
         <div class="mj-chat-head">
