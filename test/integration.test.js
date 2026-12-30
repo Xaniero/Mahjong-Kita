@@ -27,12 +27,12 @@ async function run() {
 
     const home = await httpGet(port, '/');
     assert.strictEqual(home.status, 200);
-    assert.ok(home.body.includes('Meja Mahjong'), 'Halaman index.html harus memuat Meja Mahjong');
+    assert.ok(home.body.includes('Mahjong Kita'), 'Halaman index.html harus memuat brand Mahjong Kita');
     assert.strictEqual(home.headers['x-powered-by'], undefined, 'Header x-powered-by harus dinonaktifkan');
     assert.strictEqual(home.headers['x-content-type-options'], 'nosniff');
     assert.strictEqual(home.headers['x-frame-options'], 'DENY');
     assert.strictEqual(home.headers['referrer-policy'], 'no-referrer');
-    console.log('PASS: GET / melayani antarmuka Meja Mahjong + security headers');
+    console.log('PASS: GET / melayani antarmuka Mahjong Kita + security headers');
 
     const tilesJs = await httpGet(port, '/js/tiles.js');
     assert.strictEqual(tilesJs.status, 200);
@@ -89,9 +89,16 @@ async function run() {
     const badName = roomManager.createRoom(s1, { playerName: '---', mode: 'hongkong' });
     assert.strictEqual(badName.ok, false, 'Nama simbol harus ditolak');
 
-    const created = roomManager.createRoom(s1, { playerName: 'Damar', mode: 'riichi', length: 'single' });
+    const created = roomManager.createRoom(s1, { playerName: 'Damar', roomName: 'Meja Santai', isPublic: true, mode: 'riichi', length: 'single' });
     assert.strictEqual(created.ok, true);
     assert.strictEqual(created.roomCode.length, 6);
+
+    const publicList = roomManager.getPublicRoomList();
+    assert.ok(publicList.some((r) => r.roomCode === created.roomCode && r.roomName === 'Meja Santai' && r.canJoinAsPlayer), 'Meja publik harus tampil di Daftar Meja Aktif');
+
+    roomManager.updateSettings(s1, { isPublic: false });
+    assert.ok(!roomManager.getPublicRoomList().some((r) => r.roomCode === created.roomCode), 'Meja privat tidak boleh tampil di Daftar Meja Aktif');
+    roomManager.updateSettings(s1, { isPublic: true });
 
     const roomObj = roomManager.rooms.get(created.roomCode);
     assert.strictEqual(roomObj.settings.turnTimeSec, 15, 'Default turn timer harus 15 detik');

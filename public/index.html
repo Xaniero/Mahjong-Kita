@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Meja Mahjong 3D — Multiplayer Hong Kong &amp; Riichi</title>
+  <title>Mahjong Kita — Multiplayer Hong Kong &amp; Riichi</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -12,117 +12,151 @@
 <body class="view-3d">
   <div id="app" class="mj-root">
     <section id="screen-home" class="mj-screen mj-home">
-      <div class="mj-home-frame">
-        <header class="mj-brand-header">
-          <div class="mj-brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 40 50" width="38" height="48">
-              <rect x="2" y="2" width="36" height="46" rx="6" fill="#fbf7ec" stroke="#c59b4d" stroke-width="2"/>
-              <rect x="6" y="6" width="28" height="38" rx="3" fill="none" stroke="#18543d" stroke-width="1.2" opacity="0.45"/>
-              <text x="20" y="32" text-anchor="middle" fill="#b82924" font-family="serif" font-weight="700" font-size="22">中</text>
-            </svg>
-          </div>
-          <div>
-            <h1 class="mj-title">Meja Mahjong 3D</h1>
-            <p class="mj-subtitle">Main bareng jarak jauh — Mode Hong Kong &amp; Riichi Jepang</p>
-          </div>
-        </header>
+      <div class="mj-home-shell">
+        <div class="mj-home-frame">
+          <header class="mj-brand-header">
+            <div class="mj-brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 44 54" width="44" height="54">
+                <rect x="2" y="2" width="40" height="50" rx="7" fill="#fffaf0" stroke="#e4b855" stroke-width="2.2"/>
+                <rect x="6" y="6" width="32" height="42" rx="4" fill="none" stroke="#18543d" stroke-width="1.2" opacity="0.4"/>
+                <text x="22" y="34" text-anchor="middle" fill="#b82924" font-family="Georgia, serif" font-weight="700" font-size="24">中</text>
+              </svg>
+            </div>
+            <div>
+              <h1 class="mj-title">Mahjong Kita</h1>
+              <p class="mj-subtitle">Main bareng jarak jauh — Mode Hong Kong &amp; Riichi Jepang</p>
+            </div>
+          </header>
 
-        <div id="reconnect-banner" class="mj-reconnect-banner hidden">
-          <div>
-            <strong>Sesi sebelumnya ditemukan</strong>
-            <p id="reconnect-desc">Room —</p>
-          </div>
-          <div class="mj-inline-actions">
-            <button id="btn-reconnect" type="button" class="mj-btn mj-btn-primary">Lanjutkan</button>
-            <button id="btn-dismiss-reconnect" type="button" class="mj-btn mj-btn-ghost">Abaikan</button>
-          </div>
-        </div>
-
-        <div class="mj-field">
-          <label for="input-player-name">Nama Pemain</label>
-          <input id="input-player-name" type="text" maxlength="20" placeholder="Contoh: Damar" autocomplete="nickname">
-          <p class="mj-field-hint">Minimal 3 huruf alfabet.</p>
-        </div>
-
-        <div class="mj-tabs" role="tablist">
-          <button id="tab-create" type="button" class="mj-tab active" role="tab" aria-selected="true">Buat Room Baru</button>
-          <button id="tab-join" type="button" class="mj-tab" role="tab" aria-selected="false">Masuk Pakai Kode</button>
-        </div>
-
-        <form id="form-create" class="mj-panel-form">
-          <div class="mj-field">
-            <label>Pilih Mode Aturan</label>
-            <div class="mj-mode-grid">
-              <label class="mj-radio-card">
-                <input type="radio" name="mode" value="hongkong" checked>
-                <span class="mj-radio-body">
-                  <strong>Hong Kong (Klasik)</strong>
-                  <span>Ramah pemula. Begitu 4 grup + 1 pasang lengkap bisa langsung menang.</span>
-                </span>
-              </label>
-              <label class="mj-radio-card">
-                <input type="radio" name="mode" value="riichi">
-                <span class="mj-radio-body">
-                  <strong>Riichi (Jepang)</strong>
-                  <span>Kompetitif dengan syarat Yaku, deklarasi Riichi, Dora, dan Furiten.</span>
-                </span>
-              </label>
+          <div id="reconnect-banner" class="mj-reconnect-banner hidden">
+            <div>
+              <strong>Sesi sebelumnya ditemukan</strong>
+              <p id="reconnect-desc">Room —</p>
+            </div>
+            <div class="mj-inline-actions">
+              <button id="btn-reconnect" type="button" class="mj-btn mj-btn-primary">Lanjutkan</button>
+              <button id="btn-dismiss-reconnect" type="button" class="mj-btn mj-btn-ghost">Abaikan</button>
             </div>
           </div>
 
-          <div class="mj-form-row">
+          <div class="mj-field">
+            <label for="input-player-name">Nama Pemain</label>
+            <input id="input-player-name" type="text" maxlength="20" placeholder="Contoh: Damar" autocomplete="nickname">
+            <p class="mj-field-hint">Minimal 3 huruf alfabet.</p>
+          </div>
+
+          <div class="mj-tabs" role="tablist">
+            <button id="tab-create" type="button" class="mj-tab active" role="tab" aria-selected="true">Buat Meja Baru</button>
+            <button id="tab-join" type="button" class="mj-tab" role="tab" aria-selected="false">Masuk Pakai Kode</button>
+          </div>
+
+          <form id="form-create" class="mj-panel-form">
             <div class="mj-field">
-              <label for="select-length">Durasi Permainan</label>
-              <select id="select-length">
-                <option value="single">1 Ronde Cepat</option>
-                <option value="east" selected>Putaran Timur (4 Ronde)</option>
-                <option value="south">Timur &amp; Selatan (8 Ronde)</option>
-              </select>
+              <label for="input-room-name">Nama Meja (Opsional)</label>
+              <input id="input-room-name" type="text" maxlength="28" placeholder="Contoh: Meja Santai Malam Ini" autocomplete="off">
             </div>
-            <div id="wrap-min-fan" class="mj-field">
-              <label for="select-min-fan">Syarat Min. Fan (HK)</label>
-              <select id="select-min-fan">
-                <option value="0" selected>0 Fan (Bebas / Pemula)</option>
-                <option value="1">1 Fan (Santai)</option>
-                <option value="3">3 Fan (Standar HK)</option>
-              </select>
+
+            <div class="mj-field">
+              <label>Pilih Mode Aturan</label>
+              <div class="mj-mode-grid">
+                <label class="mj-radio-card">
+                  <input type="radio" name="mode" value="hongkong" checked>
+                  <span class="mj-radio-body">
+                    <strong>Hong Kong (Klasik)</strong>
+                    <span>Ramah pemula. Begitu 4 grup + 1 pasang lengkap bisa langsung menang.</span>
+                  </span>
+                </label>
+                <label class="mj-radio-card">
+                  <input type="radio" name="mode" value="riichi">
+                  <span class="mj-radio-body">
+                    <strong>Riichi (Jepang)</strong>
+                    <span>Kompetitif dengan syarat Yaku, deklarasi Riichi, Dora, dan Furiten.</span>
+                  </span>
+                </label>
+              </div>
             </div>
+
+            <div class="mj-form-row">
+              <div class="mj-field">
+                <label for="select-length">Durasi Permainan</label>
+                <select id="select-length">
+                  <option value="single">1 Ronde Cepat</option>
+                  <option value="east" selected>Putaran Timur (4 Ronde)</option>
+                  <option value="south">Timur &amp; Selatan (8 Ronde)</option>
+                </select>
+              </div>
+              <div id="wrap-min-fan" class="mj-field">
+                <label for="select-min-fan">Syarat Min. Fan (HK)</label>
+                <select id="select-min-fan">
+                  <option value="0" selected>0 Fan (Bebas / Pemula)</option>
+                  <option value="1">1 Fan (Santai)</option>
+                  <option value="3">3 Fan (Standar HK)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mj-form-row">
+              <div class="mj-field">
+                <label for="select-turn-timer">Batas Waktu Giliran</label>
+                <select id="select-turn-timer">
+                  <option value="15" selected>15 dtk / 10 dtk klaim</option>
+                  <option value="20">20 dtk / 10 dtk klaim</option>
+                  <option value="30">30 dtk / 10 dtk klaim</option>
+                  <option value="0">Tanpa Batas Waktu</option>
+                </select>
+              </div>
+              <div class="mj-field mj-public-toggle-wrap">
+                <label>Visibilitas Meja</label>
+                <label class="mj-switch-card">
+                  <input id="chk-room-public" type="checkbox" checked>
+                  <span>Tampil di Daftar Meja</span>
+                </label>
+              </div>
+            </div>
+
+            <button type="submit" class="mj-btn mj-btn-primary mj-btn-lg mj-full">Buat Meja &amp; Mulai Lobi</button>
+          </form>
+
+          <form id="form-join" class="mj-panel-form hidden">
+            <div class="mj-field">
+              <label for="input-room-code">Kode Room (6 Karakter)</label>
+              <input id="input-room-code" type="text" maxlength="6" placeholder="Contoh: K7M4PX" class="mj-code-input" autocomplete="off">
+            </div>
+            <div class="mj-join-actions">
+              <button type="submit" class="mj-btn mj-btn-primary mj-btn-lg mj-full">Gabung ke Meja</button>
+              <button id="btn-join-spectate" type="button" class="mj-btn mj-btn-secondary mj-full">Masuk sebagai Penonton (Spectate)</button>
+            </div>
+          </form>
+
+          <p id="home-error" class="mj-error hidden" role="alert"></p>
+          <div id="home-spectate-offer" class="mj-spectate-offer hidden">
+            <button id="btn-offer-spectate" type="button" class="mj-btn mj-btn-gold mj-full">Tonton Meja Ini (Mode Penonton)</button>
           </div>
 
-          <div class="mj-field">
-            <label for="select-turn-timer">Batas Waktu Giliran &amp; Klaim</label>
-            <select id="select-turn-timer">
-              <option value="15" selected>15 detik giliran / 10 detik klaim (Standar)</option>
-              <option value="20">20 detik giliran / 10 detik klaim (Santai)</option>
-              <option value="30">30 detik giliran / 10 detik klaim (Pemula)</option>
-              <option value="0">Tanpa Batas Waktu</option>
-            </select>
-          </div>
-
-          <button type="submit" class="mj-btn mj-btn-primary mj-btn-lg mj-full">Buat Room &amp; Undang Teman</button>
-        </form>
-
-        <form id="form-join" class="mj-panel-form hidden">
-          <div class="mj-field">
-            <label for="input-room-code">Kode Room (6 Karakter)</label>
-            <input id="input-room-code" type="text" maxlength="6" placeholder="Contoh: K7M4PX" class="mj-code-input" autocomplete="off">
-          </div>
-          <div class="mj-join-actions">
-            <button type="submit" class="mj-btn mj-btn-primary mj-btn-lg mj-full">Gabung ke Meja</button>
-            <button id="btn-join-spectate" type="button" class="mj-btn mj-btn-secondary mj-full">Masuk sebagai Penonton (Spectate)</button>
-          </div>
-        </form>
-
-        <p id="home-error" class="mj-error hidden" role="alert"></p>
-        <div id="home-spectate-offer" class="mj-spectate-offer hidden">
-          <button id="btn-offer-spectate" type="button" class="mj-btn mj-btn-gold mj-full">Tonton Meja Ini (Mode Penonton)</button>
+          <footer class="mj-home-footer">
+            <button id="btn-home-guide" type="button" class="mj-link-btn">Panduan &amp; Winning Hands</button>
+            <span class="mj-sep">•</span>
+            <span>1–4 pemain (kursi kosong otomatis diisi Bot)</span>
+          </footer>
         </div>
 
-        <footer class="mj-home-footer">
-          <button id="btn-home-guide" type="button" class="mj-link-btn">Panduan Pemula &amp; Arti Tombol</button>
-          <span class="mj-sep">•</span>
-          <span>Bisa dimainkan 1–4 orang (kursi kosong otomatis diisi Bot)</span>
-        </footer>
+        <aside class="mj-browser-panel" aria-label="Daftar Meja Aktif">
+          <div class="mj-browser-head">
+            <div>
+              <h2>Daftar Meja Aktif</h2>
+              <p class="mj-muted">Klik langsung meja di bawah untuk bergabung tanpa ketik kode.</p>
+            </div>
+            <div class="mj-browser-head-right">
+              <span id="public-rooms-count" class="mj-rooms-count">0 Meja</span>
+              <button id="btn-refresh-rooms" type="button" class="mj-btn mj-btn-ghost mj-btn-xs" title="Segarkan daftar meja">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span>Segarkan</span>
+              </button>
+            </div>
+          </div>
+          <p id="public-rooms-note" class="mj-browser-note hidden"></p>
+          <div id="public-rooms-list" class="mj-rooms-list"></div>
+        </aside>
       </div>
     </section>
 
@@ -130,21 +164,35 @@
       <div class="mj-lobby-layout">
         <div class="mj-lobby-main">
           <div class="mj-lobby-top">
-            <div>
-              <h2 class="mj-heading">Lobi Meja Mahjong</h2>
-              <p class="mj-muted">Bagikan link atau kode di bawah ke temanmu agar langsung masuk ke meja ini.</p>
+            <div class="mj-lobby-brand">
+              <div class="mj-brand-mark mj-brand-sm" aria-hidden="true">
+                <svg viewBox="0 0 44 54" width="34" height="42">
+                  <rect x="2" y="2" width="40" height="50" rx="7" fill="#fffaf0" stroke="#e4b855" stroke-width="2.2"/>
+                  <text x="22" y="34" text-anchor="middle" fill="#b82924" font-family="Georgia, serif" font-weight="700" font-size="24">中</text>
+                </svg>
+              </div>
+              <div>
+                <h2 class="mj-heading">Mahjong Kita</h2>
+                <p id="lobby-room-title" class="mj-muted">Lobi Meja — Siap Menyambut Pemain</p>
+              </div>
             </div>
             <button id="btn-leave-lobby" type="button" class="mj-btn mj-btn-ghost">Keluar Room</button>
           </div>
 
           <div class="mj-room-code-bar">
-            <div>
+            <div class="mj-code-meta">
               <span class="mj-label-sm">Kode Room</span>
               <div id="lobby-room-code" class="mj-room-code-val">------</div>
             </div>
             <div class="mj-inline-actions">
-              <button id="btn-copy-link" type="button" class="mj-btn mj-btn-gold">Salin Link Undangan</button>
-              <button id="btn-copy-code" type="button" class="mj-btn mj-btn-secondary">Salin Kode</button>
+              <button id="btn-copy-link" type="button" class="mj-btn mj-btn-gold">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <span>Salin Link Undangan</span>
+              </button>
+              <button id="btn-copy-code" type="button" class="mj-btn mj-btn-secondary">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span>Salin Kode</span>
+              </button>
             </div>
           </div>
 
@@ -181,6 +229,13 @@
                 <option value="0">Tanpa Batas</option>
               </select>
             </div>
+            <div class="mj-field">
+              <label for="lobby-visibility">Visibilitas</label>
+              <select id="lobby-visibility">
+                <option value="public">Publik (Daftar Meja)</option>
+                <option value="private">Privat (Kode Saja)</option>
+              </select>
+            </div>
           </div>
 
           <div class="mj-char-picker-section">
@@ -188,12 +243,15 @@
             <div id="lobby-char-picker" class="mj-char-picker-grid"></div>
           </div>
 
-          <div id="lobby-seats" class="mj-seat-grid"></div>
+          <div class="mj-seats-section">
+            <span class="mj-label-sm">Kursi Meja (4 Pemain)</span>
+            <div id="lobby-seats" class="mj-seat-grid"></div>
+          </div>
           <div id="lobby-spectators-bar" class="mj-spectator-strip hidden"></div>
 
           <div class="mj-lobby-actions">
             <button id="btn-start-game" type="button" class="mj-btn mj-btn-primary mj-btn-lg">Mulai Permainan</button>
-            <p id="lobby-start-hint" class="mj-muted">Kursi yang masih kosong akan otomatis diisi Bot saat mulai.</p>
+            <p id="lobby-start-hint" class="mj-muted">Kursi kosong otomatis diisi Bot saat mulai.</p>
           </div>
         </div>
 
@@ -203,7 +261,7 @@
           </div>
           <div id="lobby-chat-list" class="mj-chat-list"></div>
           <form id="lobby-chat-form" class="mj-chat-form">
-            <input id="lobby-chat-input" type="text" maxlength="140" placeholder="Tulis pesan..." autocomplete="off">
+            <input id="lobby-chat-input" type="text" maxlength="140" placeholder="Sapa teman di lobi..." autocomplete="off">
             <button type="submit" class="mj-btn mj-btn-secondary">Kirim</button>
           </form>
         </aside>
@@ -213,57 +271,50 @@
     <section id="screen-game" class="mj-screen mj-game hidden">
       <header class="mj-topbar">
         <div class="mj-topbar-left">
-          <span class="mj-badge-room">Room <strong id="top-room-code">------</strong></span>
+          <div class="mj-topbar-brand">
+            <svg viewBox="0 0 36 44" width="22" height="27" aria-hidden="true">
+              <rect x="1.5" y="1.5" width="33" height="41" rx="5" fill="#fffaf0" stroke="#e4b855" stroke-width="2"/>
+              <text x="18" y="28" text-anchor="middle" fill="#b82924" font-family="Georgia, serif" font-weight="700" font-size="19">中</text>
+            </svg>
+            <span class="mj-topbar-title">Mahjong Kita</span>
+          </div>
+          <button id="btn-top-copy" type="button" class="mj-room-pill" title="Klik untuk salin link undangan">
+            <span id="top-room-code">------</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
           <span id="top-mode-badge" class="mj-badge-mode">Hong Kong</span>
           <span id="top-spectator-badge" class="mj-badge-spec hidden">Penonton: 0</span>
-          <button id="btn-top-copy" type="button" class="mj-icon-btn" title="Salin link undangan">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span>Undang</span>
-          </button>
         </div>
 
         <div class="mj-topbar-right">
-          <button id="btn-toggle-3d" type="button" class="mj-icon-btn active" title="Ubah sudut pandang meja 3D atau 2D datar">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-            <span>Tampilan: 3D</span>
+          <button id="btn-menu-display" type="button" class="mj-nav-btn" aria-haspopup="true" aria-expanded="false" title="Pengaturan tampilan 3D/2D, urutan ubin, dan aksesibilitas">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Tampilan</span>
+            <svg class="mj-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
-          <button id="btn-toggle-sort" type="button" class="mj-icon-btn active" title="Atur ubin otomatis atau geser kiri/kanan secara manual">
-            <span>Urut: Otomatis</span>
-          </button>
-          <button id="btn-sort-now" type="button" class="mj-icon-btn hidden" title="Rapikan urutan ubin sekarang">
-            <span>Rapikan</span>
-          </button>
-          <button id="btn-toggle-labels" type="button" class="mj-icon-btn active" title="Tampilkan angka besar dan kode bantu di sudut ubin">
-            <span>Angka Bantu: ON</span>
-          </button>
-          <button id="btn-toggle-colorblind" type="button" class="mj-icon-btn" title="Palet kontras tinggi ramah buta warna (Okabe-Ito + bentuk simbol)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span>Buta Warna: OFF</span>
-          </button>
-          <button id="btn-toggle-sound" type="button" class="mj-icon-btn active" title="Pengaturan volume, efek suara, dan suara panggilan">
+
+          <button id="btn-toggle-sound" type="button" class="mj-nav-btn active" aria-haspopup="true" aria-expanded="false" title="Pengaturan volume, efek suara, dan panggilan">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
             <span>Audio</span>
+            <svg class="mj-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
-          <button id="btn-toggle-emote" type="button" class="mj-icon-btn" title="Kirim reaksi ekspresi karakter di meja">
+
+          <button id="btn-toggle-emote" type="button" class="mj-nav-btn" aria-haspopup="true" aria-expanded="false" title="Kirim reaksi ekspresi karakter">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
             <span>Reaksi</span>
           </button>
-          <button id="btn-host-seats" type="button" class="mj-icon-btn hidden" title="Kelola kursi pemain AFK atau terputus (khusus Host)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            <span>Kursi</span>
-            <span id="seats-alert-dot" class="mj-dot hidden"></span>
-          </button>
-          <button id="btn-game-guide" type="button" class="mj-icon-btn mj-icon-gold" title="Panduan tombol, winning hands, dan aturan main">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span>Panduan</span>
-          </button>
-          <button id="btn-toggle-chat" type="button" class="mj-icon-btn" title="Buka obrolan meja">
+
+          <button id="btn-toggle-chat" type="button" class="mj-nav-btn" title="Buka obrolan meja">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span>Chat</span>
             <span id="chat-unread-dot" class="mj-dot hidden"></span>
           </button>
-          <button id="btn-leave-game" type="button" class="mj-icon-btn mj-icon-danger" title="Keluar ke menu utama">
-            <span>Keluar</span>
+
+          <button id="btn-menu-more" type="button" class="mj-nav-btn mj-nav-gold" aria-haspopup="true" aria-expanded="false" title="Menu panduan, undangan, kursi Host, dan keluar">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+            <span>Menu</span>
+            <span id="more-alert-dot" class="mj-dot hidden"></span>
+            <svg class="mj-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
         </div>
       </header>
@@ -364,6 +415,58 @@
           </div>
         </div>
       </main>
+
+      <aside id="display-popover" class="mj-popover mj-display-popover hidden" role="dialog" aria-label="Pengaturan Tampilan">
+        <div class="mj-popover-head">
+          <strong>Tampilan &amp; Kontrol</strong>
+          <button id="btn-close-display" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <div class="mj-pop-group">
+          <span class="mj-pop-label">Sudut Pandang Meja</span>
+          <div class="mj-seg-control" role="group">
+            <button id="btn-view-3d" type="button" class="mj-seg-btn active">Meja 3D</button>
+            <button id="btn-view-2d" type="button" class="mj-seg-btn">Meja 2D</button>
+          </div>
+        </div>
+        <div id="pop-sort-group" class="mj-pop-group">
+          <span class="mj-pop-label">Urutan Ubin Tangan</span>
+          <div class="mj-seg-control" role="group">
+            <button id="btn-sort-auto" type="button" class="mj-seg-btn active">Otomatis</button>
+            <button id="btn-sort-manual" type="button" class="mj-seg-btn">Manual</button>
+          </div>
+          <button id="btn-sort-now" type="button" class="mj-btn mj-btn-secondary mj-btn-xs mj-full hidden" style="margin-top:6px;">Rapikan Ubin Sekarang</button>
+        </div>
+        <div class="mj-pop-divider"></div>
+        <label class="mj-switch-row">
+          <input id="chk-labels" type="checkbox" checked>
+          <span>Angka Bantu di Sudut Ubin (1M–9M)</span>
+        </label>
+        <label class="mj-switch-row">
+          <input id="chk-colorblind" type="checkbox">
+          <span>Mode Buta Warna (Kontras Tinggi)</span>
+        </label>
+      </aside>
+
+      <aside id="more-popover" class="mj-popover mj-more-popover hidden" role="menu" aria-label="Menu Permainan">
+        <button id="btn-game-guide" type="button" class="mj-menu-item" role="menuitem">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Panduan &amp; Winning Hands</span>
+        </button>
+        <button id="btn-menu-copy-link" type="button" class="mj-menu-item" role="menuitem">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Salin Link Undangan</span>
+        </button>
+        <button id="btn-host-seats" type="button" class="mj-menu-item hidden" role="menuitem">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Kelola Kursi AFK / Bot</span>
+          <span id="seats-alert-dot" class="mj-dot hidden"></span>
+        </button>
+        <div class="mj-pop-divider"></div>
+        <button id="btn-leave-game" type="button" class="mj-menu-item is-danger" role="menuitem">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Keluar dari Meja</span>
+        </button>
+      </aside>
 
       <aside id="audio-popover" class="mj-popover mj-audio-popover hidden" role="dialog" aria-label="Pengaturan Audio">
         <div class="mj-popover-head">

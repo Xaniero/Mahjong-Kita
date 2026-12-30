@@ -38,6 +38,15 @@ function validatePlayerName(raw) {
   return { ok: true, value: cleaned };
 }
 
+function sanitizeRoomName(raw, hostName) {
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+  const letters = (cleaned.match(/[a-zA-Z0-9]/g) || []).length;
+  if (letters >= 3 && !/--|__|\.\./.test(cleaned)) {
+    return cleaned;
+  }
+  return `Meja ${hostName}`;
+}
+
 class RoomManager {
   constructor(io) {
     this.io = io;
@@ -46,6 +55,46 @@ class RoomManager {
     this.emoteCooldowns = new Map();
     this.chatCooldowns = new Map();
     this.rateBuckets = new Map();
+  }
+
+  getPublicRoomList() {
+    this.cleanupInactiveRooms();
+    const list = [];
+    for (const room of this.rooms.values()) {
+      if (!room.settings.isPublic) continue;
+      const humans = room.seats.filter((s) => s && !s.isBot);
+      const bots = room.seats.filter((s) => s && s.isBot);
+      const anyConnectedHuman = humans.some((s) => s.connected);
+      if (!anyConnectedHuman) continue;
+      const inGame = Boolean(room.engine && room.engine.phase !== 'MATCH_END');
+      const hostSeat = room.seats.find((s) => s && s.token === room.hostToken) || humans[0];
+      const hasOpenOrBotSeat = room.seats.some((s) => s === null || (s && s.isBot));
+      const spectatorCount = Array.from(room.spectators.values()).filter((s) => s.connected).length;
+
+      list.push({
+        roomCode: room.code,
+        roomName: room.settings.roomName || `Meja ${hostSeat ? hostSeat.name : 'Mahjong'}`,
+        hostName: hostSeat ? hostSeat.name : 'Host',
+        mode: room.settings.mode,
+        length: room.settings.length,
+        minFan: room.settings.minFan,
+        turnTimeSec: room.settings.turnTimeSec,
+        humanCount: humans.length,
+        botCount: bots.length,
+        spectatorCount,
+        inGame,
+        canJoinAsPlayer: !inGame && hasOpenOrBotSeat,
+        createdAt: room.createdAt
+      });
+    }
+    list.sort((a, b) => Number(b.canJoinAsPlayer) - Number(a.canJoinAsPlayer) || b.createdAt - a.createdAt);
+    return list;
+  }
+
+  broadcastRoomList() {
+    if (this.io && typeof this.io.emit === 'function') {
+      this.io.emit('room:list', this.getPublicRoomList());
+    }
   }
 
   checkRateLimit(key, windowMs, maxHits) {
@@ -86,11 +135,13 @@ class RoomManager {
     const rawTurn = payload.turnTimeSec !== undefined ? Number(payload.turnTimeSec) : 15;
     const turnTimeSec = [0, 15, 20, 30].includes(rawTurn) ? rawTurn : 15;
     const claimTimeSec = turnTimeSec > 0 ? 10 : 0;
+    const isPublic = payload.isPublic !== false;
+    const roomName = sanitizeRoomName(payload.roomName, playerName);
 
     const room = {
       code,
       hostToken: token,
-      settings: { mode, length, minFan, turnTimeSec, claimTimeSec },
+      settings: { mode, length, minFan, turnTimeSec, claimTimeSec, isPublic, roomName },
       seats: [
         {
           seat: 0,
@@ -115,6 +166,7 @@ class RoomManager {
     this.rooms.set(code, room);
     this.bindSocket(socket, code, 0, token);
     this.broadcastRoom(room);
+    this.broadcastRoomList();
 
     return { ok: true, roomCode: code, token, seat: 0 };
   }
@@ -203,6 +255,7 @@ class RoomManager {
       room.lastActiveAt = Date.now();
       this.bindSocket(socket, code, emptySeat, token, false);
       this.broadcastRoom(room);
+      this.broadcastRoomList();
 
       return { ok: true, roomCode: code, token, seat: emptySeat, isSpectator: false };
     }
@@ -220,6 +273,7 @@ class RoomManager {
     room.lastActiveAt = Date.now();
     this.bindSocket(socket, code, -1, specToken, true);
     this.broadcastRoom(room);
+    this.broadcastRoomList();
     return { ok: true, roomCode: code, token: specToken, seat: -1, isSpectator: true };
   }
 
@@ -251,6 +305,7 @@ class RoomManager {
         spec.connected = false;
         spec.socketId = null;
         this.broadcastRoom(room);
+        this.broadcastRoomList();
       }
       return;
     }
@@ -263,6 +318,7 @@ class RoomManager {
         room.engine.players[info.seat].connected = false;
       }
       this.broadcastRoom(room);
+      this.broadcastRoomList();
     }
   }
 
@@ -276,6 +332,7 @@ class RoomManager {
     if (info.isSpectator) {
       room.spectators.delete(info.token);
       this.broadcastRoom(room);
+      this.broadcastRoomList();
       return { ok: true };
     }
 
@@ -288,10 +345,12 @@ class RoomManager {
         } else {
           if (room.engine) room.engine.destroy();
           this.rooms.delete(room.code);
+          this.broadcastRoomList();
           return { ok: true };
         }
       }
       this.broadcastRoom(room);
+      this.broadcastRoomList();
       return { ok: true };
     }
 
@@ -301,6 +360,7 @@ class RoomManager {
       seatObj.socketId = null;
       room.engine.players[info.seat].connected = false;
       this.broadcastRoom(room);
+      this.broadcastRoomList();
     }
     return { ok: true };
   }
@@ -328,8 +388,16 @@ class RoomManager {
       ctx.room.settings.turnTimeSec = Number(payload.turnTimeSec);
       ctx.room.settings.claimTimeSec = ctx.room.settings.turnTimeSec > 0 ? 10 : 0;
     }
+    if (typeof payload.isPublic === 'boolean') {
+      ctx.room.settings.isPublic = payload.isPublic;
+    }
+    if (payload.roomName !== undefined) {
+      const hostSeat = ctx.room.seats.find((s) => s && s.token === ctx.room.hostToken);
+      ctx.room.settings.roomName = sanitizeRoomName(payload.roomName, hostSeat ? hostSeat.name : 'Mahjong');
+    }
     ctx.room.lastActiveAt = Date.now();
     this.broadcastRoom(ctx.room);
+    this.broadcastRoomList();
     return { ok: true };
   }
 
@@ -410,6 +478,7 @@ class RoomManager {
 
     ctx.room.engine.startMatch();
     ctx.room.lastActiveAt = Date.now();
+    this.broadcastRoomList();
     return { ok: true };
   }
 
@@ -424,6 +493,7 @@ class RoomManager {
       ctx.room.engine = null;
     }
     this.broadcastRoom(ctx.room);
+    this.broadcastRoomList();
     return { ok: true };
   }
 

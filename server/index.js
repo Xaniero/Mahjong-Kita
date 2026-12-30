@@ -33,6 +33,12 @@ app.get('/health', (_req, res) => {
 });
 
 io.on('connection', (socket) => {
+  socket.emit('room:list', roomManager.getPublicRoomList());
+
+  socket.on('room:list', (_payload, cb) => {
+    if (typeof cb === 'function') cb({ ok: true, rooms: roomManager.getPublicRoomList() });
+  });
+
   socket.on('room:create', (payload, cb) => {
     const res = roomManager.createRoom(socket, payload);
     if (typeof cb === 'function') cb(res);

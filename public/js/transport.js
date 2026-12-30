@@ -135,6 +135,12 @@ class WebRTCP2PTransport {
   emit(event, payload, cb) {
     const done = typeof cb === 'function' ? cb : () => {};
 
+    if (event === 'room:list') {
+      const rooms = this.roomManager ? this.roomManager.getPublicRoomList() : [];
+      done({ ok: true, rooms, p2pLocalOnly: true });
+      return;
+    }
+
     if (event === 'room:create') {
       this.startHostRoom(payload || {}, done);
       return;

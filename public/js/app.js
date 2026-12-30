@@ -85,6 +85,8 @@ const el = {
   tabJoin: document.getElementById('tab-join'),
   formCreate: document.getElementById('form-create'),
   formJoin: document.getElementById('form-join'),
+  inputRoomName: document.getElementById('input-room-name'),
+  chkRoomPublic: document.getElementById('chk-room-public'),
   selectLength: document.getElementById('select-length'),
   selectMinFan: document.getElementById('select-min-fan'),
   selectTurnTimer: document.getElementById('select-turn-timer'),
@@ -95,7 +97,12 @@ const el = {
   homeSpectateOffer: document.getElementById('home-spectate-offer'),
   btnOfferSpectate: document.getElementById('btn-offer-spectate'),
   btnHomeGuide: document.getElementById('btn-home-guide'),
+  publicRoomsList: document.getElementById('public-rooms-list'),
+  publicRoomsCount: document.getElementById('public-rooms-count'),
+  publicRoomsNote: document.getElementById('public-rooms-note'),
+  btnRefreshRooms: document.getElementById('btn-refresh-rooms'),
 
+  lobbyRoomTitle: document.getElementById('lobby-room-title'),
   lobbyRoomCode: document.getElementById('lobby-room-code'),
   btnCopyLink: document.getElementById('btn-copy-link'),
   btnCopyCode: document.getElementById('btn-copy-code'),
@@ -105,6 +112,7 @@ const el = {
   lobbyMinFan: document.getElementById('lobby-min-fan'),
   lobbyMinFanWrap: document.getElementById('lobby-min-fan-wrap'),
   lobbyTurnTimer: document.getElementById('lobby-turn-timer'),
+  lobbyVisibility: document.getElementById('lobby-visibility'),
   lobbyCharPicker: document.getElementById('lobby-char-picker'),
   lobbySeats: document.getElementById('lobby-seats'),
   lobbySpectatorsBar: document.getElementById('lobby-spectators-bar'),
@@ -118,18 +126,28 @@ const el = {
   topModeBadge: document.getElementById('top-mode-badge'),
   topSpectatorBadge: document.getElementById('top-spectator-badge'),
   btnTopCopy: document.getElementById('btn-top-copy'),
-  btnToggle3D: document.getElementById('btn-toggle-3d'),
-  btnToggleSort: document.getElementById('btn-toggle-sort'),
+  btnMenuDisplay: document.getElementById('btn-menu-display'),
+  displayPopover: document.getElementById('display-popover'),
+  btnCloseDisplay: document.getElementById('btn-close-display'),
+  btnView3D: document.getElementById('btn-view-3d'),
+  btnView2D: document.getElementById('btn-view-2d'),
+  popSortGroup: document.getElementById('pop-sort-group'),
+  btnSortAuto: document.getElementById('btn-sort-auto'),
+  btnSortManual: document.getElementById('btn-sort-manual'),
   btnSortNow: document.getElementById('btn-sort-now'),
-  btnToggleLabels: document.getElementById('btn-toggle-labels'),
-  btnToggleColorblind: document.getElementById('btn-toggle-colorblind'),
+  chkLabels: document.getElementById('chk-labels'),
+  chkColorblind: document.getElementById('chk-colorblind'),
   btnToggleSound: document.getElementById('btn-toggle-sound'),
   btnToggleEmote: document.getElementById('btn-toggle-emote'),
+  btnToggleChat: document.getElementById('btn-toggle-chat'),
+  chatUnreadDot: document.getElementById('chat-unread-dot'),
+  btnMenuMore: document.getElementById('btn-menu-more'),
+  morePopover: document.getElementById('more-popover'),
+  moreAlertDot: document.getElementById('more-alert-dot'),
+  btnMenuCopyLink: document.getElementById('btn-menu-copy-link'),
   btnHostSeats: document.getElementById('btn-host-seats'),
   seatsAlertDot: document.getElementById('seats-alert-dot'),
   btnGameGuide: document.getElementById('btn-game-guide'),
-  btnToggleChat: document.getElementById('btn-toggle-chat'),
-  chatUnreadDot: document.getElementById('chat-unread-dot'),
   btnLeaveGame: document.getElementById('btn-leave-game'),
 
   seatTop: document.getElementById('seat-top'),
@@ -363,15 +381,98 @@ function renderChatList(container, messages) {
   container.scrollTop = container.scrollHeight;
 }
 
+function renderPublicRoomsList(rooms = []) {
+  if (!el.publicRoomsList) return;
+  const list = Array.isArray(rooms) ? rooms : [];
+
+  if (el.publicRoomsCount) {
+    el.publicRoomsCount.textContent = `${list.length} Meja`;
+  }
+
+  if (socket.transportMode === 'p2p' && el.publicRoomsNote) {
+    el.publicRoomsNote.classList.remove('hidden');
+    el.publicRoomsNote.textContent = 'Mode P2P (GitHub Pages): daftar meja otomatis antar-perangkat aktif saat memakai Server lokal/Ngrok. Di Mode P2P, cukup klik Link Undangan dari Host atau masukkan kode room.';
+  } else if (el.publicRoomsNote) {
+    el.publicRoomsNote.classList.add('hidden');
+  }
+
+  if (list.length === 0) {
+    el.publicRoomsList.innerHTML = `
+      <div class="mj-rooms-empty">
+        <strong>Belum ada meja terbuka saat ini</strong>
+        <p>Buat meja baru di sebelah kiri — meja publik akan langsung muncul di sini agar temanmu bisa klik Gabung tanpa mengetik kode.</p>
+      </div>
+    `;
+    return;
+  }
+
+  el.publicRoomsList.innerHTML = list.map((r) => {
+    const modeLabel = r.mode === 'riichi' ? 'Riichi' : `Hong Kong (${r.minFan}F)`;
+    const timerLabel = r.turnTimeSec > 0 ? `${r.turnTimeSec}d` : 'Bebas';
+    const dots = [];
+    for (let i = 0; i < 4; i++) {
+      if (i < r.humanCount) dots.push('<span class="mj-seat-dot is-human" title="Pemain"></span>');
+      else if (i < r.humanCount + r.botCount) dots.push('<span class="mj-seat-dot is-bot" title="Bot"></span>');
+      else dots.push('<span class="mj-seat-dot" title="Kosong"></span>');
+    }
+    const statusBadge = r.inGame
+      ? '<span class="mj-status-pill is-playing">Sedang Main</span>'
+      : '<span class="mj-status-pill is-open">Di Lobi</span>';
+    const btnHtml = r.canJoinAsPlayer
+      ? `<button type="button" class="mj-btn mj-btn-primary mj-btn-xs" data-quick-join="${escapeHtml(r.roomCode)}" data-spectate="0">Gabung</button>`
+      : `<button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-quick-join="${escapeHtml(r.roomCode)}" data-spectate="1">Tonton</button>`;
+
+    return `
+      <article class="mj-room-row">
+        <div class="mj-room-row-info">
+          <div class="mj-room-row-title">
+            <strong>${escapeHtml(r.roomName)}</strong>
+            ${statusBadge}
+          </div>
+          <div class="mj-room-row-meta">
+            <span>Host: ${escapeHtml(r.hostName)}</span>
+            <span>•</span>
+            <span>${modeLabel}</span>
+            <span>•</span>
+            <span>Timer ${timerLabel}</span>
+          </div>
+          <div class="mj-room-row-meta">
+            <span class="mj-seat-dots">${dots.join('')}</span>
+            <span class="mj-tabular">${r.humanCount}/4 pemain${r.spectatorCount > 0 ? ` • ${r.spectatorCount} penonton` : ''}</span>
+          </div>
+        </div>
+        <div>${btnHtml}</div>
+      </article>
+    `;
+  }).join('');
+}
+
+function requestPublicRooms() {
+  socket.emit('room:list', {}, (res) => {
+    if (res && res.ok) {
+      renderPublicRoomsList(res.rooms);
+    }
+  });
+}
+
 function renderLobby(room) {
   showScreen('lobby');
   el.lobbyRoomCode.textContent = room.roomCode;
+  if (el.lobbyRoomTitle) {
+    const titleName = (room.settings && room.settings.roomName) || 'Lobi Meja';
+    const visText = room.settings && room.settings.isPublic === false ? 'Privat (Kode Saja)' : 'Publik (Tampil di Daftar Meja)';
+    el.lobbyRoomTitle.textContent = `${titleName} • ${visText}`;
+  }
   el.lobbyMode.value = room.settings.mode;
   el.lobbyLength.value = room.settings.length;
   el.lobbyMinFan.value = String(room.settings.minFan);
   if (el.lobbyTurnTimer) {
     el.lobbyTurnTimer.value = String(room.settings.turnTimeSec !== undefined ? room.settings.turnTimeSec : 15);
     el.lobbyTurnTimer.disabled = !room.isHost;
+  }
+  if (el.lobbyVisibility) {
+    el.lobbyVisibility.value = room.settings.isPublic === false ? 'private' : 'public';
+    el.lobbyVisibility.disabled = !room.isHost;
   }
   el.lobbyMinFanWrap.classList.toggle('hidden', room.settings.mode !== 'hongkong');
 
@@ -780,11 +881,7 @@ function ensureScene3D() {
     });
   } catch (err) {
     console.warn('WebGL 3D tidak tersedia, beralih ke mode 2D:', err);
-    state.is3D = false;
-    document.body.classList.remove('view-3d');
-    document.body.classList.add('view-2d');
-    el.btnToggle3D.classList.remove('active');
-    el.btnToggle3D.querySelector('span').textContent = 'Tampilan: 2D';
+    set3DViewMode(false, false);
   }
   return state.scene3d;
 }
@@ -808,6 +905,7 @@ function renderHostSeatsPopover(room) {
 
   const hasIssue = game.players.some((p) => !p.isBot && (!p.connected || p.botTakeover));
   if (el.seatsAlertDot) el.seatsAlertDot.classList.toggle('hidden', !hasIssue);
+  if (el.moreAlertDot) el.moreAlertDot.classList.toggle('hidden', !hasIssue);
 
   el.seatsPopoverList.innerHTML = game.players.map((p) => {
     const statusText = p.isBot
@@ -990,7 +1088,7 @@ function renderGame(room) {
     el.topSpectatorBadge.textContent = `Penonton: ${specCount}`;
   }
   if (el.btnToggleEmote) el.btnToggleEmote.classList.toggle('hidden', isSpec);
-  if (el.btnToggleSort) el.btnToggleSort.classList.toggle('hidden', isSpec);
+  if (el.popSortGroup) el.popSortGroup.classList.toggle('hidden', isSpec);
   if (el.btnSortNow) el.btnSortNow.classList.toggle('hidden', isSpec || state.sortMode !== 'manual');
   renderHostSeatsPopover(room);
 
@@ -1592,12 +1690,14 @@ el.formCreate.addEventListener('submit', (e) => {
   e.preventDefault();
   showHomeError('');
   const playerName = el.inputPlayerName.value.trim();
+  const roomName = el.inputRoomName ? el.inputRoomName.value.trim() : '';
+  const isPublic = el.chkRoomPublic ? el.chkRoomPublic.checked : true;
   const mode = document.querySelector('input[name="mode"]:checked').value;
   const length = el.selectLength.value;
   const minFan = Number(el.selectMinFan.value);
   const turnTimeSec = el.selectTurnTimer ? Number(el.selectTurnTimer.value) : 15;
 
-  socket.emit('room:create', { playerName, mode, length, minFan, turnTimeSec }, (res) => {
+  socket.emit('room:create', { playerName, roomName, isPublic, mode, length, minFan, turnTimeSec }, (res) => {
     if (!res || !res.ok) {
       showHomeError((res && res.error) || 'Gagal membuat room.');
       return;
@@ -1606,19 +1706,19 @@ el.formCreate.addEventListener('submit', (e) => {
     const keepP2P = new URLSearchParams(window.location.search).get('p2p') === '1';
     window.history.replaceState({}, '', keepP2P ? `?p2p=1&room=${res.roomCode}` : `?room=${res.roomCode}`);
     if (res.p2pOffline) {
-      showToast(`Room ${res.roomCode} dibuat (Mode Bot Offline — jaringan P2P tidak terjangkau).`);
+      showToast(`Meja ${res.roomCode} dibuat (Mode Bot Offline — jaringan P2P tidak terjangkau).`);
     } else if (socket.transportMode === 'p2p') {
-      showToast(`Room ${res.roomCode} siap (Mode P2P)! Biarkan tab ini terbuka selama main.`);
+      showToast(`Meja ${res.roomCode} siap (Mode P2P)! Biarkan tab ini terbuka selama main.`);
     } else {
-      showToast(`Room ${res.roomCode} dibuat!`);
+      showToast(`Meja ${res.roomCode} dibuat!`);
     }
   });
 });
 
-function joinRoomRequest(asSpectator = false) {
+function joinRoomRequest(asSpectator = false, overrideCode = null) {
   showHomeError('');
   const playerName = el.inputPlayerName.value.trim();
-  const roomCode = el.inputRoomCode.value.trim().toUpperCase();
+  const roomCode = (overrideCode || el.inputRoomCode.value).trim().toUpperCase();
   if (roomCode.length < 4) {
     showHomeError('Masukkan kode room 6 karakter dari temanmu.');
     return;
@@ -1626,13 +1726,34 @@ function joinRoomRequest(asSpectator = false) {
 
   socket.emit('room:join', { playerName, roomCode, asSpectator }, (res) => {
     if (!res || !res.ok) {
-      showHomeError((res && res.error) || 'Gagal bergabung ke room.', Boolean(res && res.canSpectate));
+      showHomeError((res && res.error) || 'Gagal bergabung ke meja.', Boolean(res && res.canSpectate));
+      if (res && res.error && res.error.includes('Nama pemain')) {
+        el.inputPlayerName.focus();
+      }
       return;
     }
     saveSession({ roomCode: res.roomCode, token: res.token, playerName, isSpectator: Boolean(res.isSpectator) });
     const keepP2P = new URLSearchParams(window.location.search).get('p2p') === '1';
     window.history.replaceState({}, '', keepP2P ? `?p2p=1&room=${res.roomCode}` : `?room=${res.roomCode}`);
-    showToast(res.isSpectator ? `Masuk sebagai Penonton di room ${res.roomCode}` : `Berhasil masuk room ${res.roomCode}`);
+    showToast(res.isSpectator ? `Masuk sebagai Penonton di meja ${res.roomCode}` : `Berhasil masuk meja ${res.roomCode}`);
+  });
+}
+
+if (el.publicRoomsList) {
+  el.publicRoomsList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-quick-join]');
+    if (!btn) return;
+    const code = btn.dataset.quickJoin;
+    const asSpectator = btn.dataset.spectate === '1';
+    el.inputRoomCode.value = code;
+    joinRoomRequest(asSpectator, code);
+  });
+}
+
+if (el.btnRefreshRooms) {
+  el.btnRefreshRooms.addEventListener('click', () => {
+    requestPublicRooms();
+    showToast('Daftar meja disegarkan.');
   });
 }
 
@@ -1687,7 +1808,8 @@ function updateLobbySettings() {
     mode: el.lobbyMode.value,
     length: el.lobbyLength.value,
     minFan: Number(el.lobbyMinFan.value),
-    turnTimeSec: el.lobbyTurnTimer ? Number(el.lobbyTurnTimer.value) : 15
+    turnTimeSec: el.lobbyTurnTimer ? Number(el.lobbyTurnTimer.value) : 15,
+    isPublic: el.lobbyVisibility ? el.lobbyVisibility.value !== 'private' : true
   }, (res) => {
     if (res && !res.ok) showToast(res.error);
   });
@@ -1697,6 +1819,7 @@ el.lobbyMode.addEventListener('change', updateLobbySettings);
 el.lobbyLength.addEventListener('change', updateLobbySettings);
 el.lobbyMinFan.addEventListener('change', updateLobbySettings);
 if (el.lobbyTurnTimer) el.lobbyTurnTimer.addEventListener('change', updateLobbySettings);
+if (el.lobbyVisibility) el.lobbyVisibility.addEventListener('change', updateLobbySettings);
 
 if (el.lobbyCharPicker) {
   el.lobbyCharPicker.addEventListener('click', (e) => {
@@ -1729,6 +1852,7 @@ el.btnStartGame.addEventListener('click', () => {
 });
 
 function leaveCurrentRoom() {
+  closeAllPopovers();
   socket.emit('room:leave', {}, () => {
     clearSession();
     state.room = null;
@@ -1737,6 +1861,7 @@ function leaveCurrentRoom() {
     el.modalRound.classList.add('hidden');
     window.history.replaceState({}, '', window.location.pathname);
     showScreen('home');
+    requestPublicRooms();
   });
 }
 
@@ -1773,36 +1898,89 @@ el.btnCloseChat.addEventListener('click', () => {
   el.gameChatDrawer.classList.add('hidden');
 });
 
-if (el.btnToggleSort) {
-  el.btnToggleSort.addEventListener('click', () => {
-    state.sortMode = state.sortMode === 'auto' ? 'manual' : 'auto';
-    el.btnToggleSort.classList.toggle('active', state.sortMode === 'auto');
-    el.btnToggleSort.querySelector('span').textContent = state.sortMode === 'auto' ? 'Urut: Otomatis' : 'Urut: Manual';
-    if (el.btnSortNow) el.btnSortNow.classList.toggle('hidden', state.sortMode !== 'manual');
-    showToast(state.sortMode === 'manual'
-      ? 'Urut Manual aktif: geser ubin kiri/kanan atau pakai tombol Geser.'
-      : 'Urut Otomatis aktif: ubin otomatis rapi.');
-    if (state.room && state.room.game) renderGame(state.room);
+const POPOVER_PAIRS = [
+  { pop: () => el.displayPopover, btn: () => el.btnMenuDisplay },
+  { pop: () => el.audioPopover, btn: () => el.btnToggleSound },
+  { pop: () => el.emotePopover, btn: () => el.btnToggleEmote },
+  { pop: () => el.morePopover, btn: () => el.btnMenuMore },
+  { pop: () => el.seatsPopover, btn: () => el.btnMenuMore }
+];
+
+function closeAllPopovers(exceptEl = null) {
+  for (const item of POPOVER_PAIRS) {
+    const p = item.pop();
+    const b = item.btn();
+    if (p && p !== exceptEl) {
+      p.classList.add('hidden');
+    }
+    if (b) {
+      const stillOpen = POPOVER_PAIRS.some((x) => x.btn() === b && x.pop() && !x.pop().classList.contains('hidden'));
+      b.classList.toggle('is-open', stillOpen);
+      b.setAttribute('aria-expanded', String(stillOpen));
+    }
+  }
+}
+
+function togglePopover(popoverEl, triggerBtn) {
+  if (!popoverEl) return;
+  const willOpen = popoverEl.classList.contains('hidden');
+  closeAllPopovers(willOpen ? popoverEl : null);
+  popoverEl.classList.toggle('hidden', !willOpen);
+  if (triggerBtn) {
+    triggerBtn.classList.toggle('is-open', willOpen);
+    triggerBtn.setAttribute('aria-expanded', String(willOpen));
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const clickedInside = POPOVER_PAIRS.some((item) => {
+    const p = item.pop();
+    const b = item.btn();
+    return (p && !p.classList.contains('hidden') && p.contains(e.target)) || (b && b.contains(e.target));
   });
+  if (!clickedInside) closeAllPopovers();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeAllPopovers();
+});
+
+function setSortMode(mode) {
+  state.sortMode = mode === 'manual' ? 'manual' : 'auto';
+  if (el.btnSortAuto) el.btnSortAuto.classList.toggle('active', state.sortMode === 'auto');
+  if (el.btnSortManual) el.btnSortManual.classList.toggle('active', state.sortMode === 'manual');
+  if (el.btnSortNow) el.btnSortNow.classList.toggle('hidden', state.sortMode !== 'manual');
+  showToast(state.sortMode === 'manual'
+    ? 'Urut Manual aktif: geser ubin kiri/kanan atau pakai tombol Geser.'
+    : 'Urut Otomatis aktif: ubin otomatis rapi.');
+  if (state.room && state.room.game) renderGame(state.room);
 }
 
-if (el.btnSortNow) {
-  el.btnSortNow.addEventListener('click', () => sortManualHandNow());
-}
-
-el.btnToggle3D.addEventListener('click', () => {
-  state.is3D = !state.is3D;
+function set3DViewMode(enable3D, shouldRender = true) {
+  state.is3D = Boolean(enable3D);
   document.body.classList.toggle('view-3d', state.is3D);
   document.body.classList.toggle('view-2d', !state.is3D);
-  el.btnToggle3D.classList.toggle('active', state.is3D);
-  el.btnToggle3D.querySelector('span').textContent = `Tampilan: ${state.is3D ? '3D' : '2D'}`;
-  if (state.room && state.room.game) {
+  if (el.btnView3D) el.btnView3D.classList.toggle('active', state.is3D);
+  if (el.btnView2D) el.btnView2D.classList.toggle('active', !state.is3D);
+  if (shouldRender && state.room && state.room.game) {
     renderGame(state.room);
     if (state.is3D && state.scene3d) {
       requestAnimationFrame(() => state.scene3d.resize());
     }
   }
-});
+}
+
+if (el.btnMenuDisplay) {
+  el.btnMenuDisplay.addEventListener('click', () => togglePopover(el.displayPopover, el.btnMenuDisplay));
+}
+if (el.btnCloseDisplay) {
+  el.btnCloseDisplay.addEventListener('click', () => closeAllPopovers());
+}
+if (el.btnView3D) el.btnView3D.addEventListener('click', () => set3DViewMode(true));
+if (el.btnView2D) el.btnView2D.addEventListener('click', () => set3DViewMode(false));
+if (el.btnSortAuto) el.btnSortAuto.addEventListener('click', () => setSortMode('auto'));
+if (el.btnSortManual) el.btnSortManual.addEventListener('click', () => setSortMode('manual'));
+if (el.btnSortNow) el.btnSortNow.addEventListener('click', () => sortManualHandNow());
 
 if (el.sliderCameraTilt) {
   el.sliderCameraTilt.addEventListener('input', (e) => {
@@ -1815,37 +1993,31 @@ if (el.sliderCameraTilt) {
 function applyAccessibilityPrefs() {
   document.body.classList.toggle('hide-tile-labels', !state.showLabels);
   document.body.classList.toggle('colorblind-mode', state.colorblind);
-  el.btnToggleLabels.classList.toggle('active', state.showLabels);
-  el.btnToggleLabels.querySelector('span').textContent = `Angka Bantu: ${state.showLabels ? 'ON' : 'OFF'}`;
-  if (el.btnToggleColorblind) {
-    el.btnToggleColorblind.classList.toggle('active', state.colorblind);
-    el.btnToggleColorblind.querySelector('span').textContent = `Buta Warna: ${state.colorblind ? 'ON' : 'OFF'}`;
-  }
+  if (el.chkLabels) el.chkLabels.checked = state.showLabels;
+  if (el.chkColorblind) el.chkColorblind.checked = state.colorblind;
   renderKanjiCheatSheet();
   if (el.modalGuide && !el.modalGuide.classList.contains('hidden')) {
     renderWinningHandsGuide(state.guideHandsMode);
   }
 }
 
-el.btnToggleLabels.addEventListener('click', () => {
-  state.showLabels = !state.showLabels;
-  applyAccessibilityPrefs();
-  savePrefs();
-  if (state.room && state.room.game) {
-    renderGame(state.room);
-  }
-});
+if (el.chkLabels) {
+  el.chkLabels.addEventListener('change', (e) => {
+    state.showLabels = e.target.checked;
+    applyAccessibilityPrefs();
+    savePrefs();
+    if (state.room && state.room.game) renderGame(state.room);
+  });
+}
 
-if (el.btnToggleColorblind) {
-  el.btnToggleColorblind.addEventListener('click', () => {
-    state.colorblind = !state.colorblind;
+if (el.chkColorblind) {
+  el.chkColorblind.addEventListener('change', (e) => {
+    state.colorblind = e.target.checked;
     if (state.colorblind) state.showLabels = true;
     applyAccessibilityPrefs();
     savePrefs();
     showToast(state.colorblind ? 'Mode Buta Warna aktif (palet Okabe-Ito + simbol bentuk).' : 'Mode Buta Warna dimatikan.');
-    if (state.room && state.room.game) {
-      renderGame(state.room);
-    }
+    if (state.room && state.room.game) renderGame(state.room);
   });
 }
 
@@ -1860,15 +2032,8 @@ function syncAudioUI() {
   if (el.chkVoice) el.chkVoice.checked = cfg.voiceEnabled;
 }
 
-el.btnToggleSound.addEventListener('click', () => {
-  if (el.emotePopover) el.emotePopover.classList.add('hidden');
-  if (el.seatsPopover) el.seatsPopover.classList.add('hidden');
-  el.audioPopover.classList.toggle('hidden');
-});
-
-if (el.btnCloseAudio) {
-  el.btnCloseAudio.addEventListener('click', () => el.audioPopover.classList.add('hidden'));
-}
+el.btnToggleSound.addEventListener('click', () => togglePopover(el.audioPopover, el.btnToggleSound));
+if (el.btnCloseAudio) el.btnCloseAudio.addEventListener('click', () => closeAllPopovers());
 
 if (el.sliderVolume) {
   el.sliderVolume.addEventListener('input', (e) => {
@@ -1902,23 +2067,30 @@ if (el.btnTestAudio) {
 }
 
 if (el.btnToggleEmote) {
-  el.btnToggleEmote.addEventListener('click', () => {
-    if (el.audioPopover) el.audioPopover.classList.add('hidden');
-    if (el.seatsPopover) el.seatsPopover.classList.add('hidden');
-    el.emotePopover.classList.toggle('hidden');
+  el.btnToggleEmote.addEventListener('click', () => togglePopover(el.emotePopover, el.btnToggleEmote));
+}
+
+if (el.btnMenuMore) {
+  el.btnMenuMore.addEventListener('click', () => togglePopover(el.morePopover, el.btnMenuMore));
+}
+
+if (el.btnMenuCopyLink) {
+  el.btnMenuCopyLink.addEventListener('click', () => {
+    closeAllPopovers();
+    if (!state.room) return;
+    copyText(getInviteLink(state.room.roomCode), 'Link undangan disalin! Kirim ke temanmu.');
   });
 }
 
 if (el.btnHostSeats) {
   el.btnHostSeats.addEventListener('click', () => {
-    if (el.audioPopover) el.audioPopover.classList.add('hidden');
-    if (el.emotePopover) el.emotePopover.classList.add('hidden');
-    el.seatsPopover.classList.toggle('hidden');
+    closeAllPopovers(el.seatsPopover);
+    el.seatsPopover.classList.remove('hidden');
   });
 }
 
 if (el.btnCloseSeats) {
-  el.btnCloseSeats.addEventListener('click', () => el.seatsPopover.classList.add('hidden'));
+  el.btnCloseSeats.addEventListener('click', () => closeAllPopovers());
 }
 
 if (el.seatsPopoverList) {
@@ -1982,7 +2154,10 @@ function openGuideModal(tab = 'buttons') {
 }
 
 el.btnHomeGuide.addEventListener('click', () => openGuideModal('buttons'));
-el.btnGameGuide.addEventListener('click', () => openGuideModal('buttons'));
+el.btnGameGuide.addEventListener('click', () => {
+  closeAllPopovers();
+  openGuideModal('buttons');
+});
 el.btnOpenGuideInline.addEventListener('click', () => openGuideModal('hands'));
 el.guideTabButtons.addEventListener('click', () => openGuideModal('buttons'));
 if (el.guideTabHands) el.guideTabHands.addEventListener('click', () => openGuideModal('hands'));
@@ -2198,6 +2373,10 @@ el.btnBackLobby.addEventListener('click', () => {
   });
 });
 
+socket.on('room:list', (rooms) => {
+  renderPublicRoomsList(rooms);
+});
+
 socket.on('room:emote', (emote) => {
   showSpeechBubble(emote);
   playEmotePop();
@@ -2257,6 +2436,7 @@ socket.on('connect', () => {
   } catch (_) {}
   applyAccessibilityPrefs();
   syncAudioUI();
+  requestPublicRooms();
 
   if (socket.transportMode === 'p2p') {
     const sub = document.querySelector('.mj-subtitle');
