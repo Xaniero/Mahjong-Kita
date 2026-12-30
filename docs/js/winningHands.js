@@ -6,6 +6,8 @@ export const WINNING_HANDS_CATALOG = {
         title: 'Paling Mudah untuk Pemula (1 Han)',
         items: [
           {
+            id: 'riichi_tanyao',
+            matchPatterns: ['Tanyao'],
             name: 'Tanyao (Semua Angka Tengah)',
             value: '1 Han',
             openRule: 'Boleh Terbuka',
@@ -13,6 +15,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['2m', '3m', '4m', '5m', '6m', '7m', '3p', '4p', '5p', '6s', '6s', '6s', '4p', '4p']
           },
           {
+            id: 'riichi_yakuhai',
+            matchPatterns: ['Yakuhai'],
             name: 'Yakuhai (Triplet Naga / Angin Bernilai)',
             value: '1 Han / triplet',
             openRule: 'Boleh Terbuka',
@@ -20,6 +24,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['7z', '7z', '7z', '2m', '3m', '4m', '5p', '6p', '7p', '3s', '4s', '5s', '8m', '8m']
           },
           {
+            id: 'riichi_pinfu',
+            matchPatterns: ['Pinfu'],
             name: 'Pinfu (Semua Urutan Tertutup)',
             value: '1 Han',
             openRule: 'Wajib Tertutup',
@@ -27,6 +33,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '2m', '3m', '4p', '5p', '6p', '2s', '3s', '4s', '5s', '6s', '7s', '8p', '8p']
           },
           {
+            id: 'riichi_riichi',
+            matchPatterns: ['Riichi', 'Double Riichi'],
             name: 'Riichi / Double Riichi',
             value: '1 Han / 2 Han',
             openRule: 'Wajib Tertutup',
@@ -34,6 +42,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '2m', '3m', '6m', '6m', '6m', '3p', '4p', '5p', '7s', '8s', '9s', '5p', '5p']
           },
           {
+            id: 'riichi_tsumo',
+            matchPatterns: ['Menzen Tsumo'],
             name: 'Menzen Tsumo (Ambil Sendiri Tertutup)',
             value: '1 Han',
             openRule: 'Wajib Tertutup',
@@ -41,6 +51,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['2m', '3m', '4m', '1p', '2p', '3p', '7p', '8p', '9p', '4s', '4s', '4s', '2s', '2s']
           },
           {
+            id: 'riichi_iipeikou',
+            matchPatterns: ['Iipeikou'],
             name: 'Iipeikou (Satu Pasang Urutan Identik)',
             value: '1 Han',
             openRule: 'Wajib Tertutup',
@@ -48,6 +60,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['3p', '4p', '5p', '3p', '4p', '5p', '2m', '3m', '4m', '6s', '7s', '8s', '9m', '9m']
           },
           {
+            id: 'riichi_situational',
+            matchPatterns: ['Ippatsu', 'Haitei', 'Houtei', 'Rinshan'],
             name: 'Ippatsu / Haitei / Rinshan Kaihou',
             value: '+1 Han',
             openRule: 'Bonus Situasi',
@@ -60,6 +74,8 @@ export const WINNING_HANDS_CATALOG = {
         title: 'Nilai Menengah (2–3 Han)',
         items: [
           {
+            id: 'riichi_chiitoitsu',
+            matchPatterns: ['Chiitoitsu'],
             name: 'Chiitoitsu (Tujuh Pasang)',
             value: '2 Han',
             openRule: 'Wajib Tertutup',
@@ -67,6 +83,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '1m', '4m', '4m', '2p', '2p', '8p', '8p', '3s', '3s', '7s', '7s', '6z', '6z']
           },
           {
+            id: 'riichi_toitoi',
+            matchPatterns: ['Toitoi'],
             name: 'Toitoi (Semua Triplet)',
             value: '2 Han',
             openRule: 'Boleh Terbuka',
@@ -74,6 +92,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['2m', '2m', '2m', '5p', '5p', '5p', '8s', '8s', '8s', '1z', '1z', '1z', '6m', '6m']
           },
           {
+            id: 'riichi_sanankou',
+            matchPatterns: ['Sanankou'],
             name: 'Sanankou (Tiga Triplet Tertutup)',
             value: '2 Han',
             openRule: 'Boleh Terbuka (grup ke-4)',
@@ -81,6 +101,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['3m', '3m', '3m', '7p', '7p', '7p', '2s', '2s', '2s', '4m', '5m', '6m', '9p', '9p']
           },
           {
+            id: 'riichi_sanshoku',
+            matchPatterns: ['Sanshoku Doujun'],
             name: 'Sanshoku Doujun (3 Jenis Urutan Sama)',
             value: '2 Han (1 Terbuka)',
             openRule: 'Boleh Terbuka',
@@ -88,6 +110,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['4m', '5m', '6m', '4p', '5p', '6p', '4s', '5s', '6s', '2m', '2m', '2m', '8p', '8p']
           },
           {
+            id: 'riichi_ittsu',
+            matchPatterns: ['Ittsu'],
             name: 'Ittsu (Urutan Penuh 1 sampai 9)',
             value: '2 Han (1 Terbuka)',
             openRule: 'Boleh Terbuka',
@@ -95,6 +119,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '5p', '5p', '5p', '2m', '2m']
           },
           {
+            id: 'riichi_shousangen',
+            matchPatterns: ['Shousangen'],
             name: 'Shousangen (Tiga Naga Kecil)',
             value: '2 Han (+2 Yakuhai)',
             openRule: 'Boleh Terbuka',
@@ -102,6 +128,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['5z', '5z', '5z', '6z', '6z', '6z', '7z', '7z', '3m', '4m', '5m', '6p', '7p', '8p']
           },
           {
+            id: 'riichi_chanta',
+            matchPatterns: ['Chanta', 'Junchan', 'Honroutou'],
             name: 'Chanta / Junchan / Honroutou',
             value: '2–3 Han',
             openRule: 'Boleh Terbuka',
@@ -109,6 +137,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '2m', '3m', '7m', '8m', '9m', '1p', '2p', '3p', '9s', '9s', '9s', '1s', '1s']
           },
           {
+            id: 'riichi_ryanpeikou',
+            matchPatterns: ['Ryanpeikou'],
             name: 'Ryanpeikou (Dua Pasang Urutan Identik)',
             value: '3 Han',
             openRule: 'Wajib Tertutup',
@@ -116,6 +146,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['2m', '3m', '4m', '2m', '3m', '4m', '6p', '7p', '8p', '6p', '7p', '8p', '5s', '5s']
           },
           {
+            id: 'riichi_honitsu',
+            matchPatterns: ['Honitsu'],
             name: 'Honitsu (Satu Jenis + Huruf)',
             value: '3 Han (2 Terbuka)',
             openRule: 'Boleh Terbuka',
@@ -128,6 +160,8 @@ export const WINNING_HANDS_CATALOG = {
         title: 'Nilai Tinggi & Yakuman (6–13 Han)',
         items: [
           {
+            id: 'riichi_chinitsu',
+            matchPatterns: ['Chinitsu'],
             name: 'Chinitsu (Satu Jenis Penuh)',
             value: '6 Han (5 Terbuka)',
             openRule: 'Boleh Terbuka',
@@ -135,6 +169,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '2m', '3m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '8m', '8m', '9m', '9m']
           },
           {
+            id: 'riichi_kokushi',
+            matchPatterns: ['Kokushi Musou'],
             name: 'Kokushi Musou (Tiga Belas Yatim)',
             value: 'Yakuman (13 Han)',
             openRule: 'Wajib Tertutup',
@@ -142,6 +178,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '9m', '1p', '9p', '1s', '9s', '1z', '2z', '3z', '4z', '5z', '6z', '7z', '7z']
           },
           {
+            id: 'riichi_suuankou',
+            matchPatterns: ['Suuankou'],
             name: 'Suuankou (Empat Triplet Tertutup)',
             value: 'Yakuman (13 Han)',
             openRule: 'Wajib Tertutup',
@@ -149,6 +187,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['2m', '2m', '2m', '5m', '5m', '5m', '4p', '4p', '4p', '8s', '8s', '8s', '1z', '1z']
           },
           {
+            id: 'riichi_daisangen',
+            matchPatterns: ['Daisangen'],
             name: 'Daisangen (Tiga Naga Besar)',
             value: 'Yakuman (13 Han)',
             openRule: 'Boleh Terbuka',
@@ -156,6 +196,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['5z', '5z', '5z', '6z', '6z', '6z', '7z', '7z', '7z', '3p', '4p', '5p', '2m', '2m']
           },
           {
+            id: 'riichi_tsuuiisou',
+            matchPatterns: ['Tsuuiisou'],
             name: 'Tsuuiisou (Semua Huruf)',
             value: 'Yakuman (13 Han)',
             openRule: 'Boleh Terbuka',
@@ -163,6 +205,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1z', '1z', '1z', '2z', '2z', '2z', '5z', '5z', '5z', '7z', '7z', '7z', '3z', '3z']
           },
           {
+            id: 'riichi_suushii',
+            matchPatterns: ['Shousuushii', 'Daisuushii'],
             name: 'Shousuushii / Daisuushii (4 Angin Kecil/Besar)',
             value: 'Yakuman (13 Han)',
             openRule: 'Boleh Terbuka',
@@ -180,6 +224,8 @@ export const WINNING_HANDS_CATALOG = {
         title: 'Dasar & 1 Fan (Paling Sering Terjadi)',
         items: [
           {
+            id: 'hk_chicken',
+            matchPatterns: ['Chicken Hand'],
             name: 'Chicken Hand (Tangan Lengkap Bebas)',
             value: '0 Fan (400 pt)',
             openRule: 'Syarat Minimal Fan = 0',
@@ -187,6 +233,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '2m', '3m', '5p', '5p', '5p', '6s', '7s', '8s', '2p', '3p', '4p', '9m', '9m']
           },
           {
+            id: 'hk_ping_hu',
+            matchPatterns: ['Ping Hu'],
             name: 'Ping Hu (Semua Urutan)',
             value: '1 Fan',
             openRule: 'Boleh Terbuka',
@@ -194,6 +242,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '2m', '3m', '4m', '5m', '6m', '2p', '3p', '4p', '6s', '7s', '8s', '5p', '5p']
           },
           {
+            id: 'hk_dragon_wind',
+            matchPatterns: ['Triplet Naga', 'Angin Kursi', 'Angin Ronde'],
             name: 'Triplet Naga / Angin Kursi / Angin Ronde',
             value: '1 Fan / grup',
             openRule: 'Boleh Terbuka',
@@ -201,11 +251,22 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['6z', '6z', '6z', '1z', '1z', '1z', '2m', '3m', '4m', '5s', '6s', '7s', '4p', '4p']
           },
           {
+            id: 'hk_bonus_cond',
+            matchPatterns: ['Zi Mo', 'Men Qing', 'Menang Setelah Kong', 'Ubin Terakhir'],
             name: 'Zi Mo / Men Qing / Kong / Ubin Terakhir',
             value: '+1 Fan tiap syarat',
             openRule: 'Bonus Kondisi',
             desc: 'Zi Mo: ambil sendiri (Tsumo). Men Qing: tangan tertutup penuh. Bonus +1 Fan juga untuk menang usai Kong atau di ubin terakhir.',
             tiles: ['3m', '4m', '5m', '6p', '7p', '8p', '2s', '3s', '4s', '7m', '7m', '7m', '5s', '5s']
+          },
+          {
+            id: 'hk_flowers',
+            matchPatterns: ['Bunga Kursi', 'Musim Kursi', 'Set Lengkap 4 Bunga', 'Set Lengkap 4 Musim', 'Tanpa Bunga', 'Delapan Bunga'],
+            name: 'Bonus Ubin Bunga & Musim (8 Ubin)',
+            value: '+1 s/d +8 Fan',
+            openRule: 'Otomatis Terbuka (HK)',
+            desc: 'Ubin Bunga (B1–B4) & Musim (M1–M4) langsung dibuka & diganti ubin baru. +1 Fan jika cocok angin kursimu (1=Timur, 2=Selatan, 3=Barat, 4=Utara), +1 Fan jika Tanpa Bunga sama sekali, +2 Fan jika 1 set lengkap (4 Bunga atau 4 Musim), dan 8 Fan (Limit) jika terkumpul semua 8 ubin.',
+            tiles: ['1f', '2f', '3f', '4f', '5f', '6f', '7f', '8f']
           }
         ]
       },
@@ -213,6 +274,8 @@ export const WINNING_HANDS_CATALOG = {
         title: 'Nilai Menengah (3–5 Fan)',
         items: [
           {
+            id: 'hk_dui_dui',
+            matchPatterns: ['Dui Dui Hu'],
             name: 'Dui Dui Hu (Semua Triplet)',
             value: '3 Fan',
             openRule: 'Boleh Terbuka',
@@ -220,6 +283,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['2m', '2m', '2m', '6p', '6p', '6p', '9s', '9s', '9s', '5z', '5z', '5z', '4m', '4m']
           },
           {
+            id: 'hk_hun_yi_se',
+            matchPatterns: ['Hun Yi Se'],
             name: 'Hun Yi Se (Satu Jenis + Huruf)',
             value: '3 Fan',
             openRule: 'Boleh Terbuka',
@@ -227,6 +292,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['2s', '3s', '4s', '5s', '6s', '7s', '9s', '9s', '9s', '7z', '7z', '7z', '2z', '2z']
           },
           {
+            id: 'hk_qi_dui',
+            matchPatterns: ['Qi Dui'],
             name: 'Qi Dui (Tujuh Pasang)',
             value: '4 Fan',
             openRule: 'Wajib Tertutup',
@@ -234,6 +301,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '1m', '3m', '3m', '5p', '5p', '9p', '9p', '2s', '2s', '6s', '6s', '5z', '5z']
           },
           {
+            id: 'hk_xiao_san_yuan',
+            matchPatterns: ['Xiao San Yuan'],
             name: 'Xiao San Yuan (Tiga Naga Kecil)',
             value: '5 Fan',
             openRule: 'Boleh Terbuka',
@@ -246,6 +315,8 @@ export const WINNING_HANDS_CATALOG = {
         title: 'Nilai Besar & Limit (7–13 Fan)',
         items: [
           {
+            id: 'hk_qing_yi_se',
+            matchPatterns: ['Qing Yi Se'],
             name: 'Qing Yi Se (Satu Jenis Penuh)',
             value: '7 Fan',
             openRule: 'Boleh Terbuka',
@@ -253,6 +324,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1p', '2p', '3p', '3p', '4p', '5p', '6p', '7p', '8p', '9p', '9p', '9p', '2p', '2p']
           },
           {
+            id: 'hk_hun_yao_jiu',
+            matchPatterns: ['Hun Yao Jiu'],
             name: 'Hun Yao Jiu (Semua 1, 9 & Huruf)',
             value: '7 Fan',
             openRule: 'Boleh Terbuka',
@@ -260,6 +333,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1m', '1m', '1m', '9p', '9p', '9p', '1s', '1s', '1s', '1z', '1z', '1z', '6z', '6z']
           },
           {
+            id: 'hk_da_san_yuan',
+            matchPatterns: ['Da San Yuan'],
             name: 'Da San Yuan (Tiga Naga Besar)',
             value: '8 Fan (Limit)',
             openRule: 'Boleh Terbuka',
@@ -267,6 +342,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['5z', '5z', '5z', '6z', '6z', '6z', '7z', '7z', '7z', '4m', '5m', '6m', '8p', '8p']
           },
           {
+            id: 'hk_zi_yi_se',
+            matchPatterns: ['Zi Yi Se'],
             name: 'Zi Yi Se (Semua Huruf)',
             value: '10 Fan (Limit)',
             openRule: 'Boleh Terbuka',
@@ -274,6 +351,8 @@ export const WINNING_HANDS_CATALOG = {
             tiles: ['1z', '1z', '1z', '3z', '3z', '3z', '4z', '4z', '4z', '6z', '6z', '6z', '7z', '7z']
           },
           {
+            id: 'hk_shi_san_yao',
+            matchPatterns: ['Shi San Yao'],
             name: 'Shi San Yao (Tiga Belas Yatim)',
             value: '13 Fan (Limit)',
             openRule: 'Wajib Tertutup',
@@ -296,3 +375,32 @@ export const WINNING_HANDS_CATALOG = {
     ]
   }
 };
+
+export function getAllCatalogHandIds(mode) {
+  const data = WINNING_HANDS_CATALOG[mode === 'riichi' ? 'riichi' : 'hongkong'];
+  if (!data) return [];
+  const ids = [];
+  for (const grp of data.groups) {
+    for (const item of grp.items) {
+      if (item.id) ids.push(item.id);
+    }
+  }
+  return ids;
+}
+
+export function matchCatalogHandIds(mode, yakuNames = []) {
+  const data = WINNING_HANDS_CATALOG[mode === 'riichi' ? 'riichi' : 'hongkong'];
+  if (!data || !Array.isArray(yakuNames) || yakuNames.length === 0) return [];
+  const matched = new Set();
+  for (const grp of data.groups) {
+    for (const item of grp.items) {
+      const patterns = item.matchPatterns || [];
+      const hit = yakuNames.some((raw) => {
+        const text = String(raw || '');
+        return patterns.some((pat) => text.includes(pat));
+      });
+      if (hit && item.id) matched.add(item.id);
+    }
+  }
+  return Array.from(matched);
+}

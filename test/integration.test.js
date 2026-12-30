@@ -48,6 +48,7 @@ async function run() {
     for (const rel of [
       'public/js/tiles.js',
       'public/js/winningHands.js',
+      'public/js/profile.js',
       'public/js/sound.js',
       'public/js/p2pEngine.js',
       'public/js/transport.js',
@@ -69,6 +70,7 @@ async function run() {
     assert.ok(!docsIndex.includes('/socket.io/socket.io.js'), 'docs/index.html tidak boleh memuat /socket.io/socket.io.js');
     assert.ok(docsIndex.includes('./vendor/peerjs/peerjs.min.js'), 'docs/index.html harus memuat PeerJS secara relatif');
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'docs', '.nojekyll')), 'docs/.nojekyll harus ada');
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'docs', 'js', 'profile.js')), 'docs/js/profile.js harus ikut ter-bundle');
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'docs', 'vendor', 'three', 'three.module.js')), 'Three.js harus ikut ter-bundle di docs/');
     console.log('PASS: Sintaks seluruh modul JavaScript frontend, 3D, P2P & build docs/ GitHub Pages valid');
 
@@ -174,6 +176,13 @@ async function run() {
     const playerResume = roomManager.resumeOwnSeat(s2New);
     assert.strictEqual(playerResume.ok, true);
     assert.strictEqual(roomManager.rooms.get(created.roomCode).engine.players[1].botTakeover, false);
+
+    const noCallOn = roomManager.setNoCall(s1, true);
+    assert.strictEqual(noCallOn.ok, true);
+    assert.strictEqual(noCallOn.noCall, true);
+    const noCallOff = roomManager.setNoCall(s1, false);
+    assert.strictEqual(noCallOff.ok, true);
+    assert.strictEqual(noCallOff.noCall, false);
 
     // Reconnect should auto-resume botTakeover
     roomManager.setBotTakeover(s1, 1, true);

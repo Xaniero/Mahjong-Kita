@@ -132,6 +132,7 @@ class RoomManager {
     const mode = payload.mode === 'riichi' ? 'riichi' : 'hongkong';
     const length = ['single', 'east', 'south'].includes(payload.length) ? payload.length : 'east';
     const minFan = [0, 1, 3].includes(Number(payload.minFan)) ? Number(payload.minFan) : 0;
+    const useFlowers = mode === 'hongkong' && payload.useFlowers !== false;
     const rawTurn = payload.turnTimeSec !== undefined ? Number(payload.turnTimeSec) : 15;
     const turnTimeSec = [0, 15, 20, 30].includes(rawTurn) ? rawTurn : 15;
     const claimTimeSec = turnTimeSec > 0 ? 10 : 0;
@@ -141,7 +142,7 @@ class RoomManager {
     const room = {
       code,
       hostToken: token,
-      settings: { mode, length, minFan, turnTimeSec, claimTimeSec, isPublic, roomName },
+      settings: { mode, length, minFan, useFlowers, turnTimeSec, claimTimeSec, isPublic, roomName },
       seats: [
         {
           seat: 0,
@@ -384,6 +385,11 @@ class RoomManager {
     if ([0, 1, 3].includes(Number(payload.minFan))) {
       ctx.room.settings.minFan = Number(payload.minFan);
     }
+    if (typeof payload.useFlowers === 'boolean') {
+      ctx.room.settings.useFlowers = ctx.room.settings.mode === 'hongkong' && payload.useFlowers;
+    } else if (ctx.room.settings.mode !== 'hongkong') {
+      ctx.room.settings.useFlowers = false;
+    }
     if (payload.turnTimeSec !== undefined && [0, 15, 20, 30].includes(Number(payload.turnTimeSec))) {
       ctx.room.settings.turnTimeSec = Number(payload.turnTimeSec);
       ctx.room.settings.claimTimeSec = ctx.room.settings.turnTimeSec > 0 ? 10 : 0;
@@ -464,6 +470,7 @@ class RoomManager {
       mode: ctx.room.settings.mode,
       length: ctx.room.settings.length,
       minFan: ctx.room.settings.minFan,
+      useFlowers: ctx.room.settings.useFlowers,
       turnTimeSec: ctx.room.settings.turnTimeSec,
       claimTimeSec: ctx.room.settings.claimTimeSec,
       players: ctx.room.seats.map((s, idx) => ({
@@ -511,6 +518,14 @@ class RoomManager {
     if (ctx.isSpectator) return { ok: false, error: 'Mode penonton hanya bisa menyaksikan permainan.' };
     ctx.room.lastActiveAt = Date.now();
     return ctx.room.engine.handleClaimAction(ctx.seat, payload);
+  }
+
+  setNoCall(socket, enabled) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx || !ctx.room.engine) return { ok: false, error: 'Permainan belum dimulai.' };
+    if (ctx.isSpectator) return { ok: false, error: 'Penonton tidak memiliki kursi.' };
+    ctx.room.lastActiveAt = Date.now();
+    return ctx.room.engine.setNoCall(ctx.seat, Boolean(enabled));
   }
 
   handleNextRound(socket) {

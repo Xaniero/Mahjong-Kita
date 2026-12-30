@@ -2,6 +2,16 @@ const KANJI_NUM = ['', '一', '二', '三', '四', '伍', '六', '七', '八', '
 const WIND_KANJI = { '1z': '東', '2z': '南', '3z': '西', '4z': '北' };
 const WIND_LABEL = { '1z': 'E', '2z': 'S', '3z': 'W', '4z': 'N' };
 const DRAGON_LABEL = { '5z': 'Wht', '6z': 'Grn', '7z': 'Red' };
+const FLOWER_META = {
+  '1f': { short: 'B1', kanji: '梅', title: 'Bunga Prem — Kursi Timur (1)', group: 'flower' },
+  '2f': { short: 'B2', kanji: '蘭', title: 'Bunga Anggrek — Kursi Selatan (2)', group: 'flower' },
+  '3f': { short: 'B3', kanji: '菊', title: 'Bunga Krisan — Kursi Barat (3)', group: 'flower' },
+  '4f': { short: 'B4', kanji: '竹', title: 'Bunga Bambu — Kursi Utara (4)', group: 'flower' },
+  '5f': { short: 'M1', kanji: '春', title: 'Musim Semi — Kursi Timur (1)', group: 'season' },
+  '6f': { short: 'M2', kanji: '夏', title: 'Musim Panas — Kursi Selatan (2)', group: 'season' },
+  '7f': { short: 'M3', kanji: '秋', title: 'Musim Gugur — Kursi Barat (3)', group: 'season' },
+  '8f': { short: 'M4', kanji: '冬', title: 'Musim Dingin — Kursi Utara (4)', group: 'season' }
+};
 
 const PALETTES = {
   standard: {
@@ -180,11 +190,26 @@ function renderHonorSVG(type, pal) {
   return `<text x="25" y="51" text-anchor="middle" fill="${pal.red}" font-family="'KaiTi','STKaiti','Microsoft YaHei','Noto Serif SC',Georgia,serif" font-weight="900" font-size="32">中</text>`;
 }
 
+function renderFlowerSVG(type, pal) {
+  const meta = FLOWER_META[type];
+  if (!meta) return '';
+  const isFlower = meta.group === 'flower';
+  const mainColor = isFlower ? pal.red : pal.green;
+  const ringColor = isFlower ? 'rgba(198, 40, 36, 0.24)' : 'rgba(35, 105, 58, 0.24)';
+  const seatNum = ((Number(type[0]) - 1) % 4) + 1;
+  return `
+    <circle cx="25" cy="40" r="17.5" fill="${ringColor}" stroke="${mainColor}" stroke-width="1.35" stroke-dasharray="3.2 2"/>
+    <text x="25" y="49.5" text-anchor="middle" fill="${mainColor}" font-family="'KaiTi','STKaiti','Microsoft YaHei','Noto Serif SC',Georgia,serif" font-weight="900" font-size="25">${meta.kanji}</text>
+    <text x="41.5" y="21" text-anchor="middle" fill="${mainColor}" font-family="'Plus Jakarta Sans',system-ui,sans-serif" font-weight="800" font-size="9.5">${seatNum}</text>
+  `;
+}
+
 export function getHelperLabel(type, colorblind = false) {
   const suit = type[1];
   if (suit === 'm') return colorblind ? `${type[0]}◆` : `${type[0]}M`;
   if (suit === 'p') return colorblind ? `${type[0]}●` : `${type[0]}P`;
   if (suit === 's') return colorblind ? `${type[0]}║` : `${type[0]}S`;
+  if (suit === 'f' && FLOWER_META[type]) return FLOWER_META[type].short;
   return WIND_LABEL[type] || DRAGON_LABEL[type] || type;
 }
 
@@ -194,6 +219,7 @@ export function getTileNameId(type) {
   if (suit === 'm') return `${n} Man (Karakter ${n})`;
   if (suit === 'p') return `${n} Pin (Lingkaran ${n})`;
   if (suit === 's') return `${n} Sou (Bambu ${n})`;
+  if (suit === 'f' && FLOWER_META[type]) return FLOWER_META[type].title;
   const names = {
     '1z': 'Angin Timur (E)',
     '2z': 'Angin Selatan (S)',
@@ -233,6 +259,15 @@ export function getTileDetailInfo(type) {
       suit: 'Bambu'
     };
   }
+  if (suit === 'f' && FLOWER_META[type]) {
+    const meta = FLOWER_META[type];
+    return {
+      short: meta.short,
+      title: meta.title,
+      kanji: meta.kanji,
+      suit: meta.group === 'flower' ? 'Ubin Bunga' : 'Ubin Musim'
+    };
+  }
   const honors = {
     '1z': { short: 'E', title: 'Angin Timur (East)', kanji: '東', suit: 'Angin' },
     '2z': { short: 'S', title: 'Angin Selatan (South)', kanji: '南', suit: 'Angin' },
@@ -254,6 +289,7 @@ export function renderTileSVG(type, options = {}) {
   if (suit === 'm') inner = renderManzuSVG(num, pal);
   else if (suit === 'p') inner = renderPinzuSVG(num, pal, colorblind);
   else if (suit === 's') inner = renderSouzuSVG(num, pal, colorblind);
+  else if (suit === 'f') inner = renderFlowerSVG(type, pal);
   else inner = renderHonorSVG(type, pal);
 
   return `<svg class="mj-tile-svg" viewBox="0 0 50 66" aria-hidden="true">${inner}</svg>`;
@@ -273,6 +309,7 @@ export function createTileHTML(type, options = {}) {
   if (options.claimed) classes.push('is-claimed');
   if (options.back) classes.push('mj-tile-back');
   if (type && type[1] === 'm') classes.push('is-manzu');
+  if (type && type[1] === 'f') classes.push('is-flower');
 
   const attrs = [];
   if (options.tileId) attrs.push(`data-tile-id="${options.tileId}"`);
@@ -617,6 +654,27 @@ export function renderTileCanvas(type, options = {}) {
         drawCanvasBamboo(ctx, x * sx, 47 * sy, 13.6 * sy, c, pal, mark);
       });
     }
+  } else if (suit === 'f' && FLOWER_META[type]) {
+    const meta = FLOWER_META[type];
+    const isFlower = meta.group === 'flower';
+    const mainColor = isFlower ? pal.red : pal.green;
+    const seatNum = ((Number(type[0]) - 1) % 4) + 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(W / 2, H * 0.61, 88, 0, Math.PI * 2);
+    ctx.fillStyle = isFlower ? 'rgba(198, 40, 36, 0.14)' : 'rgba(35, 105, 58, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 6;
+    ctx.setLineDash([14, 9]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = mainColor;
+    ctx.font = `900 132px ${serifFont}`;
+    ctx.fillText(meta.kanji, W / 2, H * 0.63);
+    ctx.font = '800 38px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(String(seatNum), W - 40, 96);
+    ctx.restore();
   } else if (WIND_KANJI[type]) {
     ctx.fillStyle = pal.black;
     ctx.font = `900 156px ${serifFont}`;
@@ -643,17 +701,20 @@ export function renderTileCanvas(type, options = {}) {
   if (options.showLabels !== false || colorblind) {
     const label = getHelperLabel(type, colorblind);
     const isManzu = suit === 'm';
+    const isFlower = suit === 'f';
     const boxW = label.length > 2 ? 84 : 68;
     const boxH = 42;
 
     drawRoundedRect(ctx, 16, 14, boxW, boxH, 10);
-    ctx.fillStyle = isManzu ? (colorblind ? '#0072B2' : '#c62824') : pal.badgeBg;
+    ctx.fillStyle = isManzu
+      ? (colorblind ? '#0072B2' : '#c62824')
+      : (isFlower ? (FLOWER_META[type] && FLOWER_META[type].group === 'flower' ? pal.red : pal.green) : pal.badgeBg);
     ctx.fill();
-    ctx.strokeStyle = isManzu ? 'rgba(255,255,255,0.65)' : 'rgba(24, 30, 28, 0.35)';
+    ctx.strokeStyle = (isManzu || isFlower) ? 'rgba(255,255,255,0.65)' : 'rgba(24, 30, 28, 0.35)';
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    ctx.fillStyle = isManzu ? '#ffffff' : pal.badgeText;
+    ctx.fillStyle = (isManzu || isFlower) ? '#ffffff' : pal.badgeText;
     ctx.font = '800 27px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

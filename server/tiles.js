@@ -4,6 +4,20 @@ const WIND_NAMES = ['Timur', 'Selatan', 'Barat', 'Utara'];
 const WIND_SHORT = ['E', 'S', 'W', 'N'];
 const WIND_TILES = ['1z', '2z', '3z', '4z'];
 const DRAGON_TILES = ['5z', '6z', '7z'];
+const FLOWER_TILES = ['1f', '2f', '3f', '4f'];
+const SEASON_TILES = ['5f', '6f', '7f', '8f'];
+const BONUS_TILES = [...FLOWER_TILES, ...SEASON_TILES];
+const BONUS_TILE_SET = new Set(BONUS_TILES);
+const FLOWER_NAMES = {
+  '1f': 'Bunga Prem (Timur)',
+  '2f': 'Bunga Anggrek (Selatan)',
+  '3f': 'Bunga Krisan (Barat)',
+  '4f': 'Bunga Bambu (Utara)',
+  '5f': 'Musim Semi (Timur)',
+  '6f': 'Musim Panas (Selatan)',
+  '7f': 'Musim Gugur (Barat)',
+  '8f': 'Musim Dingin (Utara)'
+};
 
 const ALL_TILE_TYPES = [
   '1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m',
@@ -22,7 +36,7 @@ const TERMINAL_OR_HONOR_SET = new Set([
 const TERMINAL_SET = new Set(['1m', '9m', '1p', '9p', '1s', '9s']);
 const HONOR_SET = new Set(['1z', '2z', '3z', '4z', '5z', '6z', '7z']);
 
-function createDeck() {
+function createDeck(options = {}) {
   const deck = [];
   let uid = 0;
   for (const type of ALL_TILE_TYPES) {
@@ -30,11 +44,25 @@ function createDeck() {
       deck.push({ id: `${type}_${copy}_${uid++}`, type });
     }
   }
+  if (options && options.includeFlowers) {
+    for (const fType of BONUS_TILES) {
+      deck.push({ id: `${fType}_0_${uid++}`, type: fType });
+    }
+  }
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;
+}
+
+function isFlowerTile(type) {
+  return BONUS_TILE_SET.has(type);
+}
+
+function getFlowerSeatWind(type) {
+  if (!BONUS_TILE_SET.has(type)) return -1;
+  return (Number(type[0]) - 1) % 4;
 }
 
 function tileSuit(type) {
@@ -62,11 +90,11 @@ function isSimple(type) {
 }
 
 function sortTileTypes(types) {
-  return [...types].sort((a, b) => TILE_ORDER[a] - TILE_ORDER[b]);
+  return [...types].sort((a, b) => (TILE_ORDER[a] ?? 99) - (TILE_ORDER[b] ?? 99));
 }
 
 function sortTileObjects(tiles) {
-  return [...tiles].sort((a, b) => TILE_ORDER[a.type] - TILE_ORDER[b.type]);
+  return [...tiles].sort((a, b) => (TILE_ORDER[a.type] ?? 99) - (TILE_ORDER[b.type] ?? 99));
 }
 
 function getDoraFromIndicator(indicatorType) {
@@ -107,9 +135,15 @@ module.exports = {
   WIND_SHORT,
   WIND_TILES,
   DRAGON_TILES,
+  FLOWER_TILES,
+  SEASON_TILES,
+  BONUS_TILES,
+  FLOWER_NAMES,
   ALL_TILE_TYPES,
   TILE_ORDER,
   createDeck,
+  isFlowerTile,
+  getFlowerSeatWind,
   tileSuit,
   tileNum,
   isHonor,

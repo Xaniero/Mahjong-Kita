@@ -84,6 +84,11 @@ io.on('connection', (socket) => {
     if (typeof cb === 'function') cb(res);
   });
 
+  socket.on('game:setNoCall', (payload, cb) => {
+    const res = roomManager.setNoCall(socket, Boolean(payload && payload.enabled));
+    if (typeof cb === 'function') cb(res);
+  });
+
   socket.on('game:nextRound', (_payload, cb) => {
     const res = roomManager.handleNextRound(socket);
     if (typeof cb === 'function') cb(res);

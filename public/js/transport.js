@@ -35,6 +35,8 @@ function invokeRoomManager(rm, socket, event, payload) {
       return rm.handleTurnAction(socket, payload || {});
     case 'game:claimAction':
       return rm.handleClaimAction(socket, payload || {});
+    case 'game:setNoCall':
+      return rm.setNoCall(socket, Boolean(payload && payload.enabled));
     case 'game:nextRound':
       return rm.handleNextRound(socket);
     case 'room:chat':

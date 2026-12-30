@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { createDeck, getDoraFromIndicator } = require('../server/tiles');
+const { createDeck, getDoraFromIndicator, isFlowerTile, BONUS_TILES } = require('../server/tiles');
 const {
   isCompleteHand,
   getWaitingTiles,
@@ -190,6 +190,101 @@ runTest('Tsumo dilarang langsung setelah Pon/Chi (drawnTile === null)', () => {
   engine.destroy();
 });
 
+runTest('No-Call melewati Pon/Chi/Kan otomatis tetapi tetap membuka Ron', () => {
+  const engine = new MahjongGameEngine({
+    mode: 'hongkong',
+    length: 'east',
+    minFan: 0,
+    turnTimeSec: 0,
+    botDelayMs: 999999,
+    players: [
+      { id: 'p0', name: 'Andi', isBot: false, connected: true },
+      { id: 'p1', name: 'Budi', isBot: false, connected: true },
+      { id: 'p2', name: 'Bot2', isBot: true, connected: true },
+      { id: 'p3', name: 'Bot3', isBot: true, connected: true }
+    ]
+  });
+  engine.startMatch();
+  engine.clearBotTimer();
+
+  engine.players[0].hand = ['1m', '2m', '3m', '4p', '5p', '6p', '7s', '7s', '2s', '3s', '8p', '9p', '5z'].map((t, i) => ({ id: `a${i}`, type: t }));
+  engine.players[0].melds = [];
+  engine.players[0].drawnTile = null;
+  engine.players[2].hand = ['1m', '1p', '1s', '2m', '2p', '2s', '3m', '3p', '3s', '4m', '4p', '4s', '1z'].map((t, i) => ({ id: `c${i}`, type: t }));
+  engine.players[3].hand = ['9m', '9p', '9s', '8m', '8p', '8s', '6m', '6p', '6s', '5m', '5p', '5s', '2z'].map((t, i) => ({ id: `d${i}`, type: t }));
+
+  engine.setNoCall(0, true);
+  assert.strictEqual(engine.getPublicStateFor(0).myNoCall, true);
+
+  engine.openClaimWindow(1, { id: 'disc_pon', type: '7s' });
+  assert.strictEqual(engine.pendingClaims.has(0), false, 'No-Call harus melewatkan klaim Pon/Chi');
+
+  engine.players[0].hand = ['1m', '2m', '3m', '4p', '5p', '6p', '2s', '3s', '4s', '7z', '7z', '7z', '8m'].map((t, i) => ({ id: `r${i}`, type: t }));
+  engine.openClaimWindow(1, { id: 'disc_ron', type: '8m' });
+  assert.strictEqual(engine.pendingClaims.has(0), true, 'No-Call tidak boleh melewatkan Ron');
+  assert.strictEqual(engine.pendingClaims.get(0).canRon, true);
+  engine.destroy();
+});
+
+runTest('Ubin Bunga & Musim (144 ubin): auto-ganti saat bagi/ambil & hitung bonus Fan Hong Kong', () => {
+  const flowerDeck = createDeck({ includeFlowers: true });
+  assert.strictEqual(flowerDeck.length, 144, 'Deck dengan Bunga harus berisi 144 ubin');
+  const flowerCount = flowerDeck.filter((t) => isFlowerTile(t.type)).length;
+  assert.strictEqual(flowerCount, 8, 'Harus ada tepat 8 ubin Bunga & Musim');
+  for (const f of BONUS_TILES) {
+    assert.strictEqual(flowerDeck.filter((t) => t.type === f).length, 1, `Harus ada 1 salinan ${f}`);
+  }
+
+  const openMelds = [{ type: 'chi', tiles: ['1m', '2m', '3m'] }];
+  const baseClosed = ['2p', '3p', '4p', '5s', '6s', '7s', '2m', '2m', '2m', '9s', '9s'];
+
+  const noFlowerEval = evaluateWinningHand('hongkong', baseClosed, {
+    openMelds, winTile: '9s', isTsumo: false, seatWind: 0, roundWind: 0, minFan: 0, flowers: [], useFlowers: true
+  });
+  assert.strictEqual(noFlowerEval.han, 1, 'Tanpa Bunga harus memberi +1 Fan');
+  assert.ok(noFlowerEval.yaku.some((y) => y.name.includes('Tanpa Bunga')));
+
+  const seatFlowerEval = evaluateWinningHand('hongkong', baseClosed, {
+    openMelds, winTile: '9s', isTsumo: false, seatWind: 1, roundWind: 0, minFan: 0, flowers: ['2f', '6f'], useFlowers: true
+  });
+  assert.strictEqual(seatFlowerEval.han, 2, 'Bunga Kursi + Musim Kursi Selatan harus memberi +2 Fan');
+
+  const fullFlowerSetEval = evaluateWinningHand('hongkong', baseClosed, {
+    openMelds, winTile: '9s', isTsumo: false, seatWind: 0, roundWind: 0, minFan: 0, flowers: ['1f', '2f', '3f', '4f'], useFlowers: true
+  });
+  assert.strictEqual(fullFlowerSetEval.han, 2, 'Set Lengkap 4 Bunga harus memberi +2 Fan');
+
+  const allEightEval = evaluateWinningHand('hongkong', baseClosed, {
+    openMelds, winTile: '9s', isTsumo: false, seatWind: 0, roundWind: 0, minFan: 0, flowers: [...BONUS_TILES], useFlowers: true
+  });
+  assert.strictEqual(allEightEval.han, 8, 'Delapan Bunga & Musim harus memberi 8 Fan Limit');
+
+  const engine = new MahjongGameEngine({
+    mode: 'hongkong',
+    length: 'single',
+    useFlowers: true,
+    turnTimeSec: 0,
+    botDelayMs: 999999,
+    players: [
+      { id: 'f0', name: 'P0', isBot: true, connected: true },
+      { id: 'f1', name: 'P1', isBot: true, connected: true },
+      { id: 'f2', name: 'P2', isBot: true, connected: true },
+      { id: 'f3', name: 'P3', isBot: true, connected: true }
+    ]
+  });
+  engine.startMatch();
+  for (const p of engine.players) {
+    assert.strictEqual(p.hand.some((t) => isFlowerTile(t.type)), false, 'Tangan awal tidak boleh menyisakan ubin bunga');
+  }
+  engine.wall.push({ id: 'test_flower_1f', type: '1f' });
+  engine.players[0].hand.pop();
+  const okDraw = engine.drawForSeat(0, false);
+  assert.strictEqual(okDraw, true);
+  assert.strictEqual(engine.players[0].hand.some((t) => isFlowerTile(t.type)), false, 'Ubin bunga yang ditarik harus langsung diganti');
+  assert.ok(engine.players[0].flowers.includes('1f'), 'Ubin bunga harus masuk ke daftar flowers pemain');
+  engine.destroy();
+});
+
 function simulateFullMatch(mode) {
   const engine = new MahjongGameEngine({
     mode,
@@ -244,6 +339,9 @@ function simulateFullMatch(mode) {
   assert.strictEqual(engine.phase, 'MATCH_END', `Simulasi ${mode} tidak mencapai MATCH_END dalam ${maxSteps} langkah`);
   assert.ok(roundsCompleted >= 4 || (mode === 'riichi' && engine.players.some((p) => p.points < 0)), `Terlalu sedikit ronde: ${roundsCompleted}`);
   assert.strictEqual(engine.matchResult.standings.length, 4);
+  assert.strictEqual(engine.matchResult.roundHistory.length, roundsCompleted, 'Riwayat ronde harus cocok dengan jumlah ronde selesai');
+  assert.strictEqual(engine.matchResult.playerStats.length, 4, 'Statistik 4 pemain harus tersedia di akhir match');
+  assert.ok(Array.isArray(engine.matchResult.awards) && engine.matchResult.awards.some((a) => a.id === 'champion'), 'Gelar Juara Meja harus selalu ada');
 
   const finalTotalPoints = engine.players.reduce((sum, p) => sum + p.points, 0) + engine.riichiPot;
   assert.strictEqual(finalTotalPoints, expectedTotal, `Total poin ${mode} harus terjaga ${expectedTotal}, dapat ${finalTotalPoints}`);

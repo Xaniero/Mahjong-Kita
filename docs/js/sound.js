@@ -278,11 +278,71 @@ export function playEmotePop() {
   });
 }
 
-export function playWinFanfare() {
+export function playWinFanfare(tier = 'normal') {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  // Joyful pentatonic celebratory arpeggio
+
+  if (tier === 'limit') {
+    createNoiseBurst(ctx, 0.22, 1400, 0.28, 0);
+    const gong = ctx.createOscillator();
+    const gongGain = ctx.createGain();
+    gong.type = 'sine';
+    gong.frequency.setValueAtTime(130.81, now);
+    gong.frequency.exponentialRampToValueAtTime(98.0, now + 0.9);
+    gongGain.gain.setValueAtTime(0.32 * masterVolume, now);
+    gongGain.gain.exponentialRampToValueAtTime(0.0008, now + 1.15);
+    gong.connect(gongGain);
+    gongGain.connect(ctx.destination);
+    gong.start(now);
+    gong.stop(now + 1.2);
+
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      const start = now + 0.06 + idx * 0.065;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.18 * masterVolume, start);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.72);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.76);
+    });
+    return;
+  }
+
+  if (tier === 'big') {
+    const bass = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    bass.type = 'triangle';
+    bass.frequency.setValueAtTime(261.63, now);
+    bassGain.gain.setValueAtTime(0.2 * masterVolume, now);
+    bassGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.65);
+    bass.connect(bassGain);
+    bassGain.connect(ctx.destination);
+    bass.start(now);
+    bass.stop(now + 0.68);
+
+    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5, 1567.98];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      const start = now + idx * 0.07;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.17 * masterVolume, start);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.62);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.66);
+    });
+    return;
+  }
+
   const notes = [523.25, 587.33, 659.25, 783.99, 1046.5, 1318.5];
   notes.forEach((freq, idx) => {
     const osc = ctx.createOscillator();

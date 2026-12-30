@@ -95,6 +95,14 @@
               </div>
             </div>
 
+            <div id="wrap-use-flowers" class="mj-field">
+              <label for="select-use-flowers">Ubin Bunga &amp; Musim (HK)</label>
+              <select id="select-use-flowers">
+                <option value="1" selected>Aktif — 144 Ubin (+8 Bunga/Musim Bonus Fan)</option>
+                <option value="0">Mati — 136 Ubin Standar</option>
+              </select>
+            </div>
+
             <div class="mj-form-row">
               <div class="mj-field">
                 <label for="select-turn-timer">Batas Waktu Giliran</label>
@@ -135,6 +143,8 @@
 
           <footer class="mj-home-footer">
             <button id="btn-home-guide" type="button" class="mj-link-btn">Panduan &amp; Winning Hands</button>
+            <span class="mj-sep">•</span>
+            <button id="btn-home-stats" type="button" class="mj-link-btn">Statistik &amp; Koleksi</button>
             <span class="mj-sep">•</span>
             <span>1–4 pemain (kursi kosong otomatis diisi Bot)</span>
           </footer>
@@ -218,6 +228,13 @@
                 <option value="0">0 Fan (Bebas)</option>
                 <option value="1">1 Fan (Santai)</option>
                 <option value="3">3 Fan (Standar)</option>
+              </select>
+            </div>
+            <div id="lobby-flowers-wrap" class="mj-field">
+              <label for="lobby-flowers">Ubin Bunga (HK)</label>
+              <select id="lobby-flowers">
+                <option value="1">Aktif (144 ubin)</option>
+                <option value="0">Mati (136 ubin)</option>
               </select>
             </div>
             <div class="mj-field">
@@ -339,10 +356,11 @@
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>
               <span id="hud-drag-text">Geser lebih tinggi untuk membuang ubin</span>
             </div>
-            <div id="hud-call-banner" class="mj-call-banner hidden" aria-live="polite">
-              <strong id="hud-call-word">PON!</strong>
-              <span id="hud-call-sub">Pemain</span>
-            </div>
+          </div>
+
+          <div id="hud-call-banner" class="mj-call-banner hidden" aria-live="polite">
+            <strong id="hud-call-word">PON!</strong>
+            <span id="hud-call-sub">Pemain</span>
           </div>
 
           <div id="hud-hover-tile" class="mj-hud-hover hidden"></div>
@@ -401,6 +419,10 @@
           </div>
           <div class="mj-dock-meta">
             <div id="self-plate" class="mj-self-plate"></div>
+            <button id="btn-toggle-nocall" type="button" class="mj-nocall-btn hidden" aria-pressed="false" title="Otomatis lewati Pon, Chi, dan Kan. Tombol Ron / Menang tetap muncul.">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>
+              <span id="label-nocall">Lewati Klaim</span>
+            </button>
             <div id="turn-timer-pill" class="mj-timer-pill hidden" aria-live="off">
               <span id="turn-timer-label" class="mj-timer-label">Giliran</span>
               <strong id="turn-timer-sec" class="mj-tabular">15d</strong>
@@ -448,6 +470,14 @@
       </aside>
 
       <aside id="more-popover" class="mj-popover mj-more-popover hidden" role="menu" aria-label="Menu Permainan">
+        <button id="btn-game-history" type="button" class="mj-menu-item" role="menuitem">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Riwayat Skor &amp; Grafik</span>
+        </button>
+        <button id="btn-game-stats" type="button" class="mj-menu-item" role="menuitem">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 6.91-1.01L12 2z"/></svg>
+          <span>Statistik &amp; Koleksi Saya</span>
+        </button>
         <button id="btn-game-guide" type="button" class="mj-menu-item" role="menuitem">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span>Panduan &amp; Winning Hands</span>
@@ -539,17 +569,28 @@
       </div>
     </div>
 
+    <div id="modal-history" class="mj-modal hidden" role="dialog" aria-modal="true" aria-label="Riwayat Skor dan Grafik">
+      <div class="mj-modal-sheet mj-modal-wide">
+        <div class="mj-modal-head">
+          <h3>Riwayat Skor &amp; Grafik Poin</h3>
+          <button id="btn-close-history" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <div id="history-modal-body" class="mj-modal-body"></div>
+      </div>
+    </div>
+
     <div id="modal-guide" class="mj-modal hidden" role="dialog" aria-modal="true">
       <div class="mj-modal-sheet mj-modal-wide">
         <div class="mj-modal-head">
-          <h3>Panduan Pemula &amp; Arti Tombol</h3>
+          <h3>Panduan, Koleksi &amp; Statistik</h3>
           <button id="btn-close-guide" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
         </div>
         <div class="mj-guide-tabs" role="tablist">
           <button id="guide-tab-buttons" type="button" class="mj-guide-tab active" role="tab" aria-selected="true">Arti Tombol</button>
           <button id="guide-tab-hands" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Winning Hands</button>
-          <button id="guide-tab-kanji" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Kamus Angka (一–九)</button>
-          <button id="guide-tab-rules" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Aturan &amp; Mode</button>
+          <button id="guide-tab-stats" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Statistik Saya</button>
+          <button id="guide-tab-kanji" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Kamus Angka</button>
+          <button id="guide-tab-rules" type="button" class="mj-guide-tab" role="tab" aria-selected="false">Aturan</button>
         </div>
         <div class="mj-modal-body mj-guide-body">
           <div id="guide-panel-buttons" class="mj-btn-guide-list">
@@ -646,13 +687,20 @@
 
           <div id="guide-panel-hands" class="hidden">
             <div class="mj-hands-toolbar">
-              <div class="mj-hands-mode-switch" role="group" aria-label="Pilih mode panduan winning hands">
-                <button id="hands-mode-riichi" type="button" class="mj-hands-mode-btn active" data-hands-mode="riichi">Mode Riichi (Jepang)</button>
-                <button id="hands-mode-hk" type="button" class="mj-hands-mode-btn" data-hands-mode="hongkong">Mode Hong Kong</button>
+              <div class="mj-hands-toolbar-top">
+                <div class="mj-hands-mode-switch" role="group" aria-label="Pilih mode panduan winning hands">
+                  <button id="hands-mode-hk" type="button" class="mj-hands-mode-btn active" data-hands-mode="hongkong">Mode Hong Kong</button>
+                  <button id="hands-mode-riichi" type="button" class="mj-hands-mode-btn" data-hands-mode="riichi">Mode Riichi (Jepang)</button>
+                </div>
+                <div id="hands-collection-summary" class="mj-collection-pill"></div>
               </div>
               <p id="hands-mode-intro" class="mj-muted"></p>
             </div>
             <div id="hands-catalog-list" class="mj-hands-list"></div>
+          </div>
+
+          <div id="guide-panel-stats" class="hidden">
+            <div id="profile-stats-body"></div>
           </div>
 
           <div id="guide-panel-kanji" class="hidden">

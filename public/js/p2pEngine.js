@@ -55,6 +55,20 @@ const WIND_NAMES = ['Timur', 'Selatan', 'Barat', 'Utara'];
 const WIND_SHORT = ['E', 'S', 'W', 'N'];
 const WIND_TILES = ['1z', '2z', '3z', '4z'];
 const DRAGON_TILES = ['5z', '6z', '7z'];
+const FLOWER_TILES = ['1f', '2f', '3f', '4f'];
+const SEASON_TILES = ['5f', '6f', '7f', '8f'];
+const BONUS_TILES = [...FLOWER_TILES, ...SEASON_TILES];
+const BONUS_TILE_SET = new Set(BONUS_TILES);
+const FLOWER_NAMES = {
+  '1f': 'Bunga Prem (Timur)',
+  '2f': 'Bunga Anggrek (Selatan)',
+  '3f': 'Bunga Krisan (Barat)',
+  '4f': 'Bunga Bambu (Utara)',
+  '5f': 'Musim Semi (Timur)',
+  '6f': 'Musim Panas (Selatan)',
+  '7f': 'Musim Gugur (Barat)',
+  '8f': 'Musim Dingin (Utara)'
+};
 
 const ALL_TILE_TYPES = [
   '1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m',
@@ -73,7 +87,7 @@ const TERMINAL_OR_HONOR_SET = new Set([
 const TERMINAL_SET = new Set(['1m', '9m', '1p', '9p', '1s', '9s']);
 const HONOR_SET = new Set(['1z', '2z', '3z', '4z', '5z', '6z', '7z']);
 
-function createDeck() {
+function createDeck(options = {}) {
   const deck = [];
   let uid = 0;
   for (const type of ALL_TILE_TYPES) {
@@ -81,11 +95,25 @@ function createDeck() {
       deck.push({ id: `${type}_${copy}_${uid++}`, type });
     }
   }
+  if (options && options.includeFlowers) {
+    for (const fType of BONUS_TILES) {
+      deck.push({ id: `${fType}_0_${uid++}`, type: fType });
+    }
+  }
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;
+}
+
+function isFlowerTile(type) {
+  return BONUS_TILE_SET.has(type);
+}
+
+function getFlowerSeatWind(type) {
+  if (!BONUS_TILE_SET.has(type)) return -1;
+  return (Number(type[0]) - 1) % 4;
 }
 
 function tileSuit(type) {
@@ -113,11 +141,11 @@ function isSimple(type) {
 }
 
 function sortTileTypes(types) {
-  return [...types].sort((a, b) => TILE_ORDER[a] - TILE_ORDER[b]);
+  return [...types].sort((a, b) => (TILE_ORDER[a] ?? 99) - (TILE_ORDER[b] ?? 99));
 }
 
 function sortTileObjects(tiles) {
-  return [...tiles].sort((a, b) => TILE_ORDER[a.type] - TILE_ORDER[b.type]);
+  return [...tiles].sort((a, b) => (TILE_ORDER[a.type] ?? 99) - (TILE_ORDER[b.type] ?? 99));
 }
 
 function getDoraFromIndicator(indicatorType) {
@@ -158,9 +186,15 @@ module.exports = {
   WIND_SHORT,
   WIND_TILES,
   DRAGON_TILES,
+  FLOWER_TILES,
+  SEASON_TILES,
+  BONUS_TILES,
+  FLOWER_NAMES,
   ALL_TILE_TYPES,
   TILE_ORDER,
   createDeck,
+  isFlowerTile,
+  getFlowerSeatWind,
   tileSuit,
   tileNum,
   isHonor,
@@ -182,6 +216,8 @@ const {
   ALL_TILE_TYPES,
   WIND_TILES,
   DRAGON_TILES,
+  FLOWER_TILES,
+  SEASON_TILES,
   TILE_ORDER,
   tileSuit,
   tileNum,
@@ -709,6 +745,36 @@ function evaluateRiichiHand(closedTileTypes, ctx) {
   };
 }
 
+function evaluateHongKongFlowers(flowers = [], seatWind = 0, useFlowers = false) {
+  const list = Array.isArray(flowers) ? flowers : [];
+  if (!useFlowers && list.length === 0) return [];
+  if (list.length === 0) {
+    return [{ name: 'Tanpa Bunga (Wu Hua)', han: 1 }];
+  }
+
+  const flowerCount = FLOWER_TILES.filter((t) => list.includes(t)).length;
+  const seasonCount = SEASON_TILES.filter((t) => list.includes(t)).length;
+
+  if (flowerCount === 4 && seasonCount === 4) {
+    return [{ name: 'Delapan Bunga & Musim (Ba Xian)', han: 8 }];
+  }
+
+  const bonus = [];
+  if (flowerCount === 4) {
+    bonus.push({ name: 'Set Lengkap 4 Bunga', han: 2 });
+  } else if (list.includes(`${seatWind + 1}f`)) {
+    bonus.push({ name: 'Bunga Kursi', han: 1 });
+  }
+
+  if (seasonCount === 4) {
+    bonus.push({ name: 'Set Lengkap 4 Musim', han: 2 });
+  } else if (list.includes(`${seatWind + 5}f`)) {
+    bonus.push({ name: 'Musim Kursi', han: 1 });
+  }
+
+  return bonus;
+}
+
 function evaluateHongKongStandardDecomp(decomp, ctx) {
   const openSets = ctx.openMelds.map((m) => ({
     type: m.type === 'chi' ? 'chi' : (m.type === 'pon' ? 'pon' : 'kan'),
@@ -774,6 +840,9 @@ function evaluateHongKongStandardDecomp(decomp, ctx) {
     }
   }
 
+  const flowerBonus = evaluateHongKongFlowers(ctx.flowers, ctx.seatWind, Boolean(ctx.useFlowers));
+  fanList.push(...flowerBonus);
+
   const fan = fanList.reduce((sum, f) => sum + f.han, 0);
   return { yaku: fanList, han: fan };
 }
@@ -829,6 +898,7 @@ function evaluateHongKongHand(closedTileTypes, ctx) {
         ? { name: 'Satu Jenis + Huruf (Hun Yi Se)', han: 3 }
         : { name: 'Satu Jenis Penuh (Qing Yi Se)', han: 7 });
     }
+    yaku.push(...evaluateHongKongFlowers(ctx.flowers, ctx.seatWind, Boolean(ctx.useFlowers)));
     candidates.push({ yaku, han: yaku.reduce((s, f) => s + f.han, 0) });
   }
 
@@ -1181,7 +1251,9 @@ __mods["./gameEngine"] = function(require, module, exports) {
 const {
   WIND_NAMES,
   WIND_SHORT,
+  FLOWER_NAMES,
   createDeck,
+  isFlowerTile,
   sortTileObjects,
   getDoraFromIndicator
 } = require('./tiles');
@@ -1209,6 +1281,7 @@ class MahjongGameEngine {
     this.mode = options.mode === 'riichi' ? 'riichi' : 'hongkong';
     this.length = options.length || 'east';
     this.minFan = Number.isInteger(options.minFan) ? options.minFan : 0;
+    this.useFlowers = this.mode === 'hongkong' && options.useFlowers !== false;
     this.turnTimeSec = options.turnTimeSec !== undefined ? Number(options.turnTimeSec) : 15;
     this.claimTimeSec = options.claimTimeSec !== undefined
       ? Number(options.claimTimeSec)
@@ -1218,6 +1291,7 @@ class MahjongGameEngine {
     this.onStateChange = options.onStateChange || (() => {});
 
     this.phase = 'LOBBY';
+    this.initialPoints = DEFAULT_START_POINTS[this.mode];
     this.roundWind = 0;
     this.dealerSeat = 0;
     this.roundNumber = 1;
@@ -1228,6 +1302,7 @@ class MahjongGameEngine {
     this.pendingClaims = new Map();
     this.claimResponses = new Map();
     this.actionLog = [];
+    this.roundHistory = [];
     this.roundResult = null;
     this.matchResult = null;
 
@@ -1247,6 +1322,7 @@ class MahjongGameEngine {
       characterId: p.characterId || ['kitsune', 'panda', 'neko', 'dragon'][idx % 4],
       isBot: Boolean(p.isBot),
       botTakeover: false,
+      noCall: false,
       consecutiveTimeouts: 0,
       connected: p.isBot ? true : Boolean(p.connected),
       points: DEFAULT_START_POINTS[this.mode],
@@ -1254,14 +1330,47 @@ class MahjongGameEngine {
       hand: [],
       drawnTile: null,
       melds: [],
+      flowers: [],
       discards: [],
       isRiichi: false,
       riichiDiscardIndex: -1,
       ippatsuEligible: false,
       tempFuriten: false,
       hasMadeFirstDiscard: false,
-      lastDrawWasKan: false
+      lastDrawWasKan: false,
+      stats: this.createFreshStats()
     }));
+  }
+
+  createFreshStats() {
+    return {
+      wins: 0,
+      tsumoWins: 0,
+      ronWins: 0,
+      dealIns: 0,
+      calls: 0,
+      maxHan: 0,
+      maxWinPoints: 0,
+      bestHandLabel: '',
+      drawsTenpai: 0
+    };
+  }
+
+  setNoCall(seatIndex, enabled) {
+    const p = this.players[seatIndex];
+    if (!p || p.isBot) return { ok: false, error: 'Kursi tidak valid.' };
+    p.noCall = Boolean(enabled);
+
+    if (p.noCall && this.phase === 'CLAIM_WINDOW' && this.pendingClaims.has(seatIndex) && !this.claimResponses.has(seatIndex)) {
+      const opts = this.pendingClaims.get(seatIndex);
+      if (opts && !opts.canRon) {
+        this.handleClaimAction(seatIndex, { action: 'pass', isAutoNoCall: true });
+        return { ok: true, noCall: p.noCall };
+      }
+    }
+
+    this.emitState();
+    return { ok: true, noCall: p.noCall };
   }
 
   destroy() {
@@ -1389,14 +1498,18 @@ class MahjongGameEngine {
   }
 
   startMatch() {
+    this.initialPoints = DEFAULT_START_POINTS[this.mode];
     this.roundWind = 0;
     this.dealerSeat = 0;
     this.roundNumber = 1;
     this.honba = 0;
     this.riichiPot = 0;
+    this.roundHistory = [];
     this.matchResult = null;
     for (let i = 0; i < 4; i++) {
-      this.players[i].points = DEFAULT_START_POINTS[this.mode];
+      this.players[i].points = this.initialPoints;
+      this.players[i].noCall = false;
+      this.players[i].stats = this.createFreshStats();
     }
     this.startRound();
   }
@@ -1412,7 +1525,7 @@ class MahjongGameEngine {
     this.doraCount = 1;
     this.turnSequence = 0;
 
-    const deck = createDeck();
+    const deck = createDeck({ includeFlowers: this.useFlowers });
     const deadWallSize = this.mode === 'riichi' ? 14 : 16;
     this.deadWall = deck.splice(0, deadWallSize);
     this.wall = deck;
@@ -1423,6 +1536,7 @@ class MahjongGameEngine {
       p.hand = sortTileObjects(this.wall.splice(0, 13));
       p.drawnTile = null;
       p.melds = [];
+      p.flowers = [];
       p.discards = [];
       p.isRiichi = false;
       p.riichiDiscardIndex = -1;
@@ -1434,11 +1548,54 @@ class MahjongGameEngine {
 
     this.turnSeat = this.dealerSeat;
     this.addLog(`Ronde ${WIND_NAMES[this.roundWind]} ${this.roundNumber} dimulai. Dealer: ${this.players[this.dealerSeat].name}.`);
+
+    if (this.useFlowers) {
+      for (let off = 0; off < 4; off++) {
+        const seat = (this.dealerSeat + off) % 4;
+        if (!this.replaceInitialFlowers(seat)) return;
+      }
+    }
+
     if (this.drawForSeat(this.turnSeat, false)) {
       this.startTurnTimerIfHuman();
       this.emitState();
       this.scheduleBotIfNeeded();
     }
+  }
+
+  pullReplacementTile() {
+    if (this.deadWall.length > 0) return this.deadWall.shift();
+    if (this.wall.length > 0) return this.wall.pop();
+    return null;
+  }
+
+  sortPlayerFlowers(player) {
+    player.flowers.sort((a, b) => Number(a[0]) - Number(b[0]));
+  }
+
+  replaceInitialFlowers(seatIndex) {
+    const player = this.players[seatIndex];
+    const opened = [];
+    let guard = 0;
+    while (guard++ < 12) {
+      const idx = player.hand.findIndex((t) => isFlowerTile(t.type));
+      if (idx === -1) break;
+      const [flower] = player.hand.splice(idx, 1);
+      player.flowers.push(flower.type);
+      opened.push(FLOWER_NAMES[flower.type] || flower.type);
+      const rep = this.pullReplacementTile();
+      if (!rep) {
+        this.finishExhaustiveDraw();
+        return false;
+      }
+      player.hand.push(rep);
+    }
+    if (opened.length > 0) {
+      this.sortPlayerFlowers(player);
+      player.hand = sortTileObjects(player.hand);
+      this.addLog(`${player.name} membuka ${opened.length} ubin bunga awal.`);
+    }
+    return true;
   }
 
   getDoraIndicators() {
@@ -1463,31 +1620,41 @@ class MahjongGameEngine {
 
   drawForSeat(seatIndex, fromDeadWall) {
     const player = this.players[seatIndex];
+    let tile = null;
+
     if (fromDeadWall) {
-      if (this.deadWall.length === 0) {
+      tile = this.pullReplacementTile();
+      if (!tile) {
         this.finishExhaustiveDraw();
         return false;
       }
-      const replacement = this.deadWall.shift();
-      player.hand.push(replacement);
-      player.drawnTile = replacement;
-      player.lastDrawWasKan = true;
       if (this.mode === 'riichi' && this.doraCount < 5) {
         this.doraCount++;
       }
-      return true;
+    } else {
+      if (this.wall.length === 0) {
+        this.finishExhaustiveDraw();
+        return false;
+      }
+      tile = this.wall.pop();
     }
 
-    if (this.wall.length === 0) {
-      this.finishExhaustiveDraw();
-      return false;
+    let guard = 0;
+    while (tile && isFlowerTile(tile.type) && guard++ < 12) {
+      player.flowers.push(tile.type);
+      this.sortPlayerFlowers(player);
+      this.addLog(`${player.name} membuka Ubin Bunga: ${FLOWER_NAMES[tile.type] || tile.type}.`);
+      tile = this.pullReplacementTile();
+      if (!tile) {
+        this.finishExhaustiveDraw();
+        return false;
+      }
     }
 
-    const tile = this.wall.pop();
     player.hand.push(tile);
     player.drawnTile = tile;
-    player.lastDrawWasKan = false;
-    if (!player.isRiichi) {
+    player.lastDrawWasKan = Boolean(fromDeadWall);
+    if (!fromDeadWall && !player.isRiichi) {
       player.tempFuriten = false;
     }
     return true;
@@ -1530,7 +1697,9 @@ class MahjongGameEngine {
         uraDoraIndicators: this.getUraDoraIndicators(),
         honba: this.honba,
         riichiPot: this.riichiPot,
-        minFan: this.minFan
+        minFan: this.minFan,
+        flowers: player.flowers,
+        useFlowers: this.useFlowers
       });
 
       if (tsumoEval.valid) {
@@ -1580,7 +1749,7 @@ class MahjongGameEngine {
     }
 
     const player = this.players[seatIndex];
-    if (!player.isBot && !payload.isAutoTimeout && !payload.isBotAction) {
+    if (!player.isBot && !payload.isAutoTimeout && !payload.isBotAction && !payload.isAutoNoCall) {
       player.consecutiveTimeouts = 0;
       if (player.botTakeover) {
         player.botTakeover = false;
@@ -1611,6 +1780,7 @@ class MahjongGameEngine {
       });
       player.hand = sortTileObjects(player.hand);
       player.melds.push({ type: 'ankan', tiles: [tileType, tileType, tileType, tileType], fromSeat: seatIndex });
+      player.stats.calls++;
       this.kanCount++;
       this.clearAllIppatsu();
       this.addLog(`${player.name} mendeklarasikan Kan Tertutup (${tileType}).`);
@@ -1634,6 +1804,7 @@ class MahjongGameEngine {
       ponMeld.type = 'kan';
       ponMeld.tiles.push(tileType);
       player.hand = sortTileObjects(player.hand);
+      player.stats.calls++;
       this.kanCount++;
       this.clearAllIppatsu();
       this.addLog(`${player.name} menambah Kan (${tileType}).`);
@@ -1743,16 +1914,19 @@ class MahjongGameEngine {
           uraDoraIndicators: this.getUraDoraIndicators(),
           honba: this.honba,
           riichiPot: this.riichiPot,
-          minFan: this.minFan
+          minFan: this.minFan,
+          flowers: p.flowers,
+          useFlowers: this.useFlowers
         });
         if (evalRes.valid) {
           ronEval = evalRes;
         }
       }
 
-      const canDoPon = !p.isRiichi && this.wall.length > 0 && canPon(handTypes, tile.type);
-      const canDoMinkan = !p.isRiichi && this.kanCount < 4 && this.wall.length >= 2 && canMinkan(handTypes, tile.type);
-      const chis = (!p.isRiichi && seat === nextSeat && this.wall.length > 0)
+      const skipNonRonCalls = !this.isSeatBotControlled(seat) && Boolean(p.noCall);
+      const canDoPon = !skipNonRonCalls && !p.isRiichi && this.wall.length > 0 && canPon(handTypes, tile.type);
+      const canDoMinkan = !skipNonRonCalls && !p.isRiichi && this.kanCount < 4 && this.wall.length >= 2 && canMinkan(handTypes, tile.type);
+      const chis = (!skipNonRonCalls && !p.isRiichi && seat === nextSeat && this.wall.length > 0)
         ? getPossibleChis(handTypes, tile.type)
         : [];
 
@@ -1793,7 +1967,7 @@ class MahjongGameEngine {
     }
 
     const player = this.players[seatIndex];
-    if (!player.isBot && !payload.isAutoTimeout && !payload.isBotAction) {
+    if (!player.isBot && !payload.isAutoTimeout && !payload.isBotAction && !payload.isAutoNoCall) {
       player.consecutiveTimeouts = 0;
       if (player.botTakeover) {
         player.botTakeover = false;
@@ -1873,6 +2047,7 @@ class MahjongGameEngine {
           tiles: meldTiles,
           fromSeat: discarderSeat
         });
+        player.stats.calls++;
         this.markLastDiscardClaimed();
         this.clearAllIppatsu();
         this.pendingClaims.clear();
@@ -1915,6 +2090,7 @@ class MahjongGameEngine {
           tiles: res.chi.tiles,
           fromSeat: discarderSeat
         });
+        player.stats.calls++;
         this.markLastDiscardClaimed();
         this.clearAllIppatsu();
         this.pendingClaims.clear();
@@ -1986,6 +2162,38 @@ class MahjongGameEngine {
     const honbaBonus = this.mode === 'riichi' ? this.honba * 300 : 0;
     this.riichiPot = 0;
 
+    const winnerGain = pointDeltas[winnerSeat] || 0;
+    const unitLabel = this.mode === 'riichi' ? 'Han' : 'Fan';
+    const primaryYaku = evalRes.yaku && evalRes.yaku[0] ? evalRes.yaku[0].name : '';
+    winner.stats.wins++;
+    if (isTsumo) winner.stats.tsumoWins++;
+    else winner.stats.ronWins++;
+    if (loserSeat !== null && this.players[loserSeat]) {
+      this.players[loserSeat].stats.dealIns++;
+    }
+    if (winnerGain > winner.stats.maxWinPoints) {
+      winner.stats.maxWinPoints = winnerGain;
+    }
+    if (evalRes.han > winner.stats.maxHan || (evalRes.han === winner.stats.maxHan && !winner.stats.bestHandLabel)) {
+      winner.stats.maxHan = evalRes.han;
+      winner.stats.bestHandLabel = primaryYaku ? `${evalRes.han} ${unitLabel} — ${primaryYaku}` : `${evalRes.han} ${unitLabel}`;
+    }
+
+    this.roundHistory.push({
+      index: this.roundHistory.length + 1,
+      label: `${WIND_NAMES[this.roundWind] || 'Timur'} ${this.roundNumber}${this.honba > 0 ? ` (${this.honba}H)` : ''}`,
+      type: isTsumo ? 'tsumo' : 'ron',
+      winnerSeat,
+      winnerName: winner.name,
+      loserSeat,
+      loserName: loserSeat !== null ? this.players[loserSeat].name : null,
+      han: evalRes.han || 0,
+      limitName: evalRes.limitName || '',
+      yakuNames: (evalRes.yaku || []).map((y) => y.name),
+      pointDeltas: [...pointDeltas],
+      pointsAfter: this.players.map((p) => p.points)
+    });
+
     const dealerRetains = winnerSeat === this.dealerSeat;
     this.roundResult = {
       type: isTsumo ? 'tsumo' : 'ron',
@@ -2007,6 +2215,7 @@ class MahjongGameEngine {
         name: p.name,
         hand: p.hand.map((t) => t.type),
         melds: p.melds,
+        flowers: [...p.flowers],
         points: p.points
       }))
     };
@@ -2046,6 +2255,25 @@ class MahjongGameEngine {
     }
 
     const dealerRetains = tenpaiSeats.includes(this.dealerSeat);
+    for (const s of tenpaiSeats) {
+      this.players[s].stats.drawsTenpai++;
+    }
+    this.roundHistory.push({
+      index: this.roundHistory.length + 1,
+      label: `${WIND_NAMES[this.roundWind] || 'Timur'} ${this.roundNumber}${this.honba > 0 ? ` (${this.honba}H)` : ''}`,
+      type: 'draw',
+      winnerSeat: null,
+      winnerName: null,
+      loserSeat: null,
+      loserName: null,
+      han: 0,
+      limitName: 'Seri',
+      yakuNames: [],
+      tenpaiSeats: [...tenpaiSeats],
+      pointDeltas: [...pointDeltas],
+      pointsAfter: this.players.map((p) => p.points)
+    });
+
     this.roundResult = {
       type: 'draw',
       tenpaiSeats,
@@ -2056,6 +2284,7 @@ class MahjongGameEngine {
         name: p.name,
         hand: p.hand.map((t) => t.type),
         melds: p.melds,
+        flowers: [...p.flowers],
         points: p.points,
         isTenpai: tenpaiSeats.includes(p.seat)
       }))
@@ -2100,10 +2329,26 @@ class MahjongGameEngine {
         rank: idx + 1,
         seat: p.seat,
         name: p.name,
+        characterId: p.characterId,
         isBot: p.isBot,
-        points: p.points
+        points: p.points,
+        stats: { ...p.stats }
       }));
-      this.matchResult = { standings };
+      const playerStats = this.players.map((p) => ({
+        seat: p.seat,
+        name: p.name,
+        characterId: p.characterId,
+        isBot: p.isBot,
+        points: p.points,
+        ...p.stats
+      }));
+      this.matchResult = {
+        standings,
+        initialPoints: this.initialPoints,
+        roundHistory: this.roundHistory.map((r) => ({ ...r })),
+        playerStats,
+        awards: this.buildMatchAwards(standings)
+      };
       this.emitState();
       return { ok: true };
     }
@@ -2124,6 +2369,89 @@ class MahjongGameEngine {
 
     this.startRound();
     return { ok: true };
+  }
+
+  buildMatchAwards(standings) {
+    const awards = [];
+    const totalRounds = this.roundHistory.length;
+    const unitLabel = this.mode === 'riichi' ? 'Han' : 'Fan';
+
+    if (standings[0]) {
+      awards.push({
+        id: 'champion',
+        title: 'Juara Meja',
+        seat: standings[0].seat,
+        name: standings[0].name,
+        detail: `${standings[0].points.toLocaleString('id-ID')} poin`,
+        tone: 'gold'
+      });
+    }
+
+    const byBestHand = [...this.players].sort((a, b) => (b.stats.maxHan - a.stats.maxHan) || (b.stats.maxWinPoints - a.stats.maxWinPoints));
+    if (byBestHand[0] && byBestHand[0].stats.maxHan >= 1) {
+      awards.push({
+        id: 'best-hand',
+        title: 'Tangan Emas',
+        seat: byBestHand[0].seat,
+        name: byBestHand[0].name,
+        detail: byBestHand[0].stats.bestHandLabel || `${byBestHand[0].stats.maxHan} ${unitLabel}`,
+        tone: 'emerald'
+      });
+    }
+
+    const byWins = [...this.players].sort((a, b) => (b.stats.wins - a.stats.wins) || (b.points - a.points));
+    if (byWins[0] && byWins[0].stats.wins >= 2) {
+      awards.push({
+        id: 'sharpshooter',
+        title: 'Penembak Jitu',
+        seat: byWins[0].seat,
+        name: byWins[0].name,
+        detail: `${byWins[0].stats.wins}x menang (${byWins[0].stats.tsumoWins} Tsumo, ${byWins[0].stats.ronWins} Ron)`,
+        tone: 'cyan'
+      });
+    }
+
+    if (totalRounds >= 2) {
+      const ironCandidates = this.players
+        .filter((p) => p.stats.dealIns === 0)
+        .sort((a, b) => (b.stats.wins - a.stats.wins) || (b.points - a.points));
+      if (ironCandidates[0]) {
+        awards.push({
+          id: 'iron-wall',
+          title: 'Benteng Baja',
+          seat: ironCandidates[0].seat,
+          name: ironCandidates[0].name,
+          detail: `0x kena Ron dalam ${totalRounds} ronde`,
+          tone: 'emerald'
+        });
+      }
+    }
+
+    const byCalls = [...this.players].sort((a, b) => (b.stats.calls - a.stats.calls) || (b.points - a.points));
+    if (byCalls[0] && byCalls[0].stats.calls >= 3) {
+      awards.push({
+        id: 'call-king',
+        title: 'Raja Klaim',
+        seat: byCalls[0].seat,
+        name: byCalls[0].name,
+        detail: `${byCalls[0].stats.calls}x Pon / Chi / Kan`,
+        tone: 'violet'
+      });
+    }
+
+    const byDealIns = [...this.players].sort((a, b) => (b.stats.dealIns - a.stats.dealIns) || (a.points - b.points));
+    if (byDealIns[0] && byDealIns[0].stats.dealIns >= 2) {
+      awards.push({
+        id: 'donor',
+        title: 'Dermawan Meja',
+        seat: byDealIns[0].seat,
+        name: byDealIns[0].name,
+        detail: `${byDealIns[0].stats.dealIns}x jadi sasaran Ron`,
+        tone: 'rose'
+      });
+    }
+
+    return awards;
   }
 
   clearBotTimer() {
@@ -2212,6 +2540,7 @@ class MahjongGameEngine {
       mode: this.mode,
       length: this.length,
       minFan: this.minFan,
+      useFlowers: this.useFlowers,
       roundWind: this.roundWind,
       roundWindName: WIND_NAMES[this.roundWind] || 'Timur',
       roundNumber: this.roundNumber,
@@ -2231,6 +2560,9 @@ class MahjongGameEngine {
       myClaimOptions,
       myWaits,
       myFuriten,
+      myNoCall: Boolean(viewer && viewer.noCall),
+      initialPoints: this.initialPoints,
+      roundHistory: this.roundHistory,
       turnTimeSec: this.turnTimeSec,
       claimTimeSec: this.claimTimeSec,
       timer: this.timerMeta
@@ -2262,6 +2594,7 @@ class MahjongGameEngine {
         hand: (!isSpectator && p.seat === viewerSeat) || this.phase === 'ROUND_END' ? p.hand : null,
         drawnTileId: !isSpectator && p.seat === viewerSeat && p.drawnTile ? p.drawnTile.id : null,
         melds: p.melds,
+        flowers: [...p.flowers],
         discards: p.discards
       }))
     };
@@ -2410,6 +2743,7 @@ class RoomManager {
     const mode = payload.mode === 'riichi' ? 'riichi' : 'hongkong';
     const length = ['single', 'east', 'south'].includes(payload.length) ? payload.length : 'east';
     const minFan = [0, 1, 3].includes(Number(payload.minFan)) ? Number(payload.minFan) : 0;
+    const useFlowers = mode === 'hongkong' && payload.useFlowers !== false;
     const rawTurn = payload.turnTimeSec !== undefined ? Number(payload.turnTimeSec) : 15;
     const turnTimeSec = [0, 15, 20, 30].includes(rawTurn) ? rawTurn : 15;
     const claimTimeSec = turnTimeSec > 0 ? 10 : 0;
@@ -2419,7 +2753,7 @@ class RoomManager {
     const room = {
       code,
       hostToken: token,
-      settings: { mode, length, minFan, turnTimeSec, claimTimeSec, isPublic, roomName },
+      settings: { mode, length, minFan, useFlowers, turnTimeSec, claimTimeSec, isPublic, roomName },
       seats: [
         {
           seat: 0,
@@ -2662,6 +2996,11 @@ class RoomManager {
     if ([0, 1, 3].includes(Number(payload.minFan))) {
       ctx.room.settings.minFan = Number(payload.minFan);
     }
+    if (typeof payload.useFlowers === 'boolean') {
+      ctx.room.settings.useFlowers = ctx.room.settings.mode === 'hongkong' && payload.useFlowers;
+    } else if (ctx.room.settings.mode !== 'hongkong') {
+      ctx.room.settings.useFlowers = false;
+    }
     if (payload.turnTimeSec !== undefined && [0, 15, 20, 30].includes(Number(payload.turnTimeSec))) {
       ctx.room.settings.turnTimeSec = Number(payload.turnTimeSec);
       ctx.room.settings.claimTimeSec = ctx.room.settings.turnTimeSec > 0 ? 10 : 0;
@@ -2742,6 +3081,7 @@ class RoomManager {
       mode: ctx.room.settings.mode,
       length: ctx.room.settings.length,
       minFan: ctx.room.settings.minFan,
+      useFlowers: ctx.room.settings.useFlowers,
       turnTimeSec: ctx.room.settings.turnTimeSec,
       claimTimeSec: ctx.room.settings.claimTimeSec,
       players: ctx.room.seats.map((s, idx) => ({
@@ -2789,6 +3129,14 @@ class RoomManager {
     if (ctx.isSpectator) return { ok: false, error: 'Mode penonton hanya bisa menyaksikan permainan.' };
     ctx.room.lastActiveAt = Date.now();
     return ctx.room.engine.handleClaimAction(ctx.seat, payload);
+  }
+
+  setNoCall(socket, enabled) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx || !ctx.room.engine) return { ok: false, error: 'Permainan belum dimulai.' };
+    if (ctx.isSpectator) return { ok: false, error: 'Penonton tidak memiliki kursi.' };
+    ctx.room.lastActiveAt = Date.now();
+    return ctx.room.engine.setNoCall(ctx.seat, Boolean(enabled));
   }
 
   handleNextRound(socket) {

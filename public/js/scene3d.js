@@ -487,6 +487,8 @@ export class Mahjong3DScene {
     this.ripples = [];
     this.flyingDiscard = null;
     this.diceAnim = 0;
+    this.winClimaxTimer = 0;
+    this.winClimaxTier = 'normal';
     this.turnLightTarget = new THREE.Vector3(0, 1.8, 5.4);
     this.turnLightColor = new THREE.Color('#ffd166');
     this.lastFrameTime = performance.now();
@@ -531,6 +533,7 @@ export class Mahjong3DScene {
   initLights() {
     // Rich warm-sky & cool-violet bounce ambient light
     const hemi = new THREE.HemisphereLight('#fff5de', '#2d234d', 0.92);
+    this.hemiLight = hemi;
     this.scene.add(hemi);
 
     // Overhead golden pendant spotlight illuminating the emerald felt
@@ -1521,6 +1524,23 @@ export class Mahjong3DScene {
         meldX -= 0.18;
       }
 
+      const oppFlowers = player.flowers || [];
+      if (oppFlowers.length > 0) {
+        const fScale = 0.6;
+        const fStep = TILE_W * fScale + 0.03;
+        let fx = -5.7;
+        oppFlowers.forEach((fType, fIdx) => {
+          const fTile = this.createTileMesh(fType, {
+            scale: fScale,
+            inspectInfo: { key: `flower_${s.seat}_${fIdx}_${fType}`, tileType: fType, source: 'flower', ownerName: player.name }
+          });
+          fTile.rotation.x = -Math.PI / 2;
+          fTile.position.set(fx, (TILE_D * fScale) / 2 + 0.01, 6.25);
+          rack.add(fTile);
+          fx += fStep;
+        });
+      }
+
       this.opponentsGroup.add(rack);
     }
   }
@@ -1694,6 +1714,23 @@ export class Mahjong3DScene {
       }
       meldX += 0.22;
     }
+
+    const myFlowers = me.flowers || [];
+    if (myFlowers.length > 0) {
+      const fScale = 0.66;
+      const fStep = TILE_W * fScale + 0.04;
+      let fx = -6.0;
+      myFlowers.forEach((fType, fIdx) => {
+        const fTile = this.createTileMesh(fType, {
+          scale: fScale,
+          inspectInfo: { key: `selfflower_${fIdx}_${fType}`, tileType: fType, source: 'flower', ownerName: me.name }
+        });
+        fTile.rotation.x = -Math.PI / 2;
+        fTile.position.set(fx, (TILE_D * fScale) / 2 + 0.03, 5.88);
+        this.handGroup.add(fTile);
+        fx += fStep;
+      });
+    }
   }
 
   updateTurnBars(game) {
@@ -1719,18 +1756,41 @@ export class Mahjong3DScene {
     this.turnLightColor.set(activeColor);
   }
 
-  triggerWinConfetti(winnerSeat = -1) {
+  triggerWinConfetti(winnerSeat = -1, tier = 'normal') {
     this.clearGroup(this.confettiGroup);
     this.confetti = [];
-    this.spawnRipple(0, 0, '#ffe07d');
-    this.spawnSparkleBurst(0, 1.4, 0, '#ffd166', 28);
+    this.winClimaxTier = tier;
+    this.winClimaxTimer = tier === 'limit' ? 4.2 : (tier === 'big' ? 3.2 : 1.8);
+
+    const accentColor = tier === 'limit' ? '#ff9f43' : '#ffe07d';
+    this.spawnRipple(0, 0, accentColor);
+    if (tier !== 'normal') {
+      this.spawnRipple(0, 0, '#ff5d73');
+    }
+    const burstCount = tier === 'limit' ? 56 : (tier === 'big' ? 40 : 28);
+    this.spawnSparkleBurst(0, 1.4, 0, '#ffd166', burstCount);
+
     if (winnerSeat >= 0) {
-      this.triggerSeatReaction(winnerSeat, '#ffd166');
+      this.triggerSeatReaction(winnerSeat, accentColor);
+      if (this.lastGameState) {
+        const rel = (winnerSeat - this.getViewSeat(this.lastGameState) + 4) % 4;
+        const targets = [
+          new THREE.Vector3(0, 2.2, 5.4),
+          new THREE.Vector3(6.4, 2.2, 0),
+          new THREE.Vector3(0, 2.2, -6.4),
+          new THREE.Vector3(-6.4, 2.2, 0)
+        ];
+        this.turnLightTarget.copy(targets[rel] || targets[0]);
+        this.turnLightColor.set(accentColor);
+      }
     }
 
-    const colors = ['#ffd166', '#2ec4b6', '#ff5d73', '#c77dff', '#5aa9ff', '#fff9eb'];
+    const colors = tier === 'limit'
+      ? ['#ffd166', '#ff9f43', '#ff5d73', '#fff9eb', '#ffe07d', '#c77dff']
+      : ['#ffd166', '#2ec4b6', '#ff5d73', '#c77dff', '#5aa9ff', '#fff9eb'];
+    const totalPieces = tier === 'limit' ? 210 : (tier === 'big' ? 165 : 120);
     const geo = new THREE.PlaneGeometry(0.28, 0.16);
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < totalPieces; i++) {
       const mat = new THREE.MeshStandardMaterial({
         color: colors[i % colors.length],
         side: THREE.DoubleSide,
@@ -2074,7 +2134,20 @@ export class Mahjong3DScene {
       // Smooth active-seat colored glow tracking
       this.turnGlowLight.position.lerp(this.turnLightTarget, 1 - Math.exp(-5.5 * dt));
       this.turnGlowLight.color.lerp(this.turnLightColor, 1 - Math.exp(-6 * dt));
-      this.turnGlowLight.intensity = 6.2 + Math.sin(t * 3.4) * 0.9;
+      if (this.winClimaxTimer > 0) {
+        this.winClimaxTimer = Math.max(0, this.winClimaxTimer - dt);
+        const climaxBoost = this.winClimaxTier === 'limit' ? 16.5 : (this.winClimaxTier === 'big' ? 12.5 : 8.8);
+        this.turnGlowLight.intensity = damp(this.turnGlowLight.intensity, climaxBoost + Math.sin(t * 9) * 1.8, 8, dt);
+        if (this.hemiLight) {
+          const targetHemi = this.winClimaxTier === 'limit' ? 0.54 : (this.winClimaxTier === 'big' ? 0.68 : 0.86);
+          this.hemiLight.intensity = damp(this.hemiLight.intensity, targetHemi, 6, dt);
+        }
+      } else {
+        this.turnGlowLight.intensity = damp(this.turnGlowLight.intensity, 6.2 + Math.sin(t * 3.4) * 0.9, 6, dt);
+        if (this.hemiLight) {
+          this.hemiLight.intensity = damp(this.hemiLight.intensity, 0.92, 4.5, dt);
+        }
+      }
 
       // Colorful festival lantern gentle breeze & warm shimmer
       for (const l of this.lanterns) {

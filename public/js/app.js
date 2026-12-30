@@ -1,5 +1,6 @@
 import { createTileHTML, getTileNameId, getTileDetailInfo } from './tiles.js';
 import { WINNING_HANDS_CATALOG } from './winningHands.js';
+import { loadProfile, resetProfile, recordRoundOutcome, recordMatchOutcome, getCollectionProgress } from './profile.js';
 import { Mahjong3DScene, CHARACTER_ROSTER, getCharacterPreset } from './scene3d.js';
 import { createGameTransport } from './transport.js';
 import {
@@ -69,7 +70,7 @@ const state = {
   lastTickSecond: -1,
   lastMyTurnKey: null,
   lastMyClaimKey: null,
-  guideHandsMode: 'riichi'
+  guideHandsMode: 'hongkong'
 };
 
 const el = {
@@ -89,14 +90,17 @@ const el = {
   chkRoomPublic: document.getElementById('chk-room-public'),
   selectLength: document.getElementById('select-length'),
   selectMinFan: document.getElementById('select-min-fan'),
+  selectUseFlowers: document.getElementById('select-use-flowers'),
   selectTurnTimer: document.getElementById('select-turn-timer'),
   wrapMinFan: document.getElementById('wrap-min-fan'),
+  wrapUseFlowers: document.getElementById('wrap-use-flowers'),
   inputRoomCode: document.getElementById('input-room-code'),
   btnJoinSpectate: document.getElementById('btn-join-spectate'),
   homeError: document.getElementById('home-error'),
   homeSpectateOffer: document.getElementById('home-spectate-offer'),
   btnOfferSpectate: document.getElementById('btn-offer-spectate'),
   btnHomeGuide: document.getElementById('btn-home-guide'),
+  btnHomeStats: document.getElementById('btn-home-stats'),
   publicRoomsList: document.getElementById('public-rooms-list'),
   publicRoomsCount: document.getElementById('public-rooms-count'),
   publicRoomsNote: document.getElementById('public-rooms-note'),
@@ -111,6 +115,8 @@ const el = {
   lobbyLength: document.getElementById('lobby-length'),
   lobbyMinFan: document.getElementById('lobby-min-fan'),
   lobbyMinFanWrap: document.getElementById('lobby-min-fan-wrap'),
+  lobbyFlowers: document.getElementById('lobby-flowers'),
+  lobbyFlowersWrap: document.getElementById('lobby-flowers-wrap'),
   lobbyTurnTimer: document.getElementById('lobby-turn-timer'),
   lobbyVisibility: document.getElementById('lobby-visibility'),
   lobbyCharPicker: document.getElementById('lobby-char-picker'),
@@ -147,6 +153,8 @@ const el = {
   btnMenuCopyLink: document.getElementById('btn-menu-copy-link'),
   btnHostSeats: document.getElementById('btn-host-seats'),
   seatsAlertDot: document.getElementById('seats-alert-dot'),
+  btnGameHistory: document.getElementById('btn-game-history'),
+  btnGameStats: document.getElementById('btn-game-stats'),
   btnGameGuide: document.getElementById('btn-game-guide'),
   btnLeaveGame: document.getElementById('btn-leave-game'),
 
@@ -185,6 +193,8 @@ const el = {
   beginnerCoachText: document.getElementById('beginner-coach-text'),
   btnOpenGuideInline: document.getElementById('btn-open-guide-inline'),
   selfPlate: document.getElementById('self-plate'),
+  btnToggleNoCall: document.getElementById('btn-toggle-nocall'),
+  labelNoCall: document.getElementById('label-nocall'),
   turnTimerPill: document.getElementById('turn-timer-pill'),
   turnTimerLabel: document.getElementById('turn-timer-label'),
   turnTimerSec: document.getElementById('turn-timer-sec'),
@@ -222,18 +232,26 @@ const el = {
   btnNextRound: document.getElementById('btn-next-round'),
   btnBackLobby: document.getElementById('btn-back-lobby'),
 
+  modalHistory: document.getElementById('modal-history'),
+  btnCloseHistory: document.getElementById('btn-close-history'),
+  historyModalBody: document.getElementById('history-modal-body'),
+
   modalGuide: document.getElementById('modal-guide'),
   btnCloseGuide: document.getElementById('btn-close-guide'),
   guideTabButtons: document.getElementById('guide-tab-buttons'),
   guideTabHands: document.getElementById('guide-tab-hands'),
+  guideTabStats: document.getElementById('guide-tab-stats'),
   guideTabKanji: document.getElementById('guide-tab-kanji'),
   guideTabRules: document.getElementById('guide-tab-rules'),
   guidePanelButtons: document.getElementById('guide-panel-buttons'),
   guidePanelHands: document.getElementById('guide-panel-hands'),
+  guidePanelStats: document.getElementById('guide-panel-stats'),
+  profileStatsBody: document.getElementById('profile-stats-body'),
   guidePanelKanji: document.getElementById('guide-panel-kanji'),
   guidePanelRules: document.getElementById('guide-panel-rules'),
   handsModeRiichi: document.getElementById('hands-mode-riichi'),
   handsModeHk: document.getElementById('hands-mode-hk'),
+  handsCollectionSummary: document.getElementById('hands-collection-summary'),
   handsModeIntro: document.getElementById('hands-mode-intro'),
   handsCatalogList: document.getElementById('hands-catalog-list'),
   kanjiCheatManzu: document.getElementById('kanji-cheat-manzu'),
@@ -258,18 +276,51 @@ function getCharacterAvatarSVG(characterOrSeat, fallbackSeat = 0) {
 }
 
 let callBannerTimer = null;
-function showCallBanner(word, sub, color = '#ffd166') {
+function showCallBanner(word, sub, color = '#ffd166', tier = 'normal') {
   if (!el.hudCallBanner) return;
   el.hudCallWord.textContent = word;
   el.hudCallSub.textContent = sub || '';
   el.hudCallBanner.style.setProperty('--call-color', color);
+  el.hudCallBanner.classList.remove('is-climax-big', 'is-climax-limit');
+  if (tier === 'big') el.hudCallBanner.classList.add('is-climax-big');
+  if (tier === 'limit') el.hudCallBanner.classList.add('is-climax-limit');
   el.hudCallBanner.classList.add('hidden');
   void el.hudCallBanner.offsetWidth;
   el.hudCallBanner.classList.remove('hidden');
   clearTimeout(callBannerTimer);
+  const durationMs = tier === 'limit' ? 2500 : (tier === 'big' ? 2100 : 1250);
   callBannerTimer = setTimeout(() => {
     el.hudCallBanner.classList.add('hidden');
-  }, 1250);
+    el.hudCallBanner.classList.remove('is-climax-big', 'is-climax-limit');
+  }, durationMs);
+}
+
+function getWinClimaxInfo(mode, roundResult) {
+  const winType = roundResult.type === 'tsumo' ? 'Tsumo' : 'Ron';
+  const han = (roundResult.evalRes && roundResult.evalRes.han) || 0;
+  const winnerName = roundResult.winnerName || 'Pemain';
+
+  if (mode === 'riichi') {
+    const limit = (roundResult.evalRes && roundResult.evalRes.limitName) || '';
+    if (han >= 11) {
+      return { tier: 'limit', word: `${(limit || 'YAKUMAN').toUpperCase()}!`, sub: `${winnerName} • ${winType} (${han} Han)`, color: '#ff9f43' };
+    }
+    if (han >= 5) {
+      return { tier: 'big', word: `${(limit || 'MANGAN').toUpperCase()}!`, sub: `${winnerName} • ${winType} (${han} Han)`, color: '#ffd166' };
+    }
+    return { tier: 'normal', word: `${winType.toUpperCase()}!`, sub: `${winnerName} • ${han} Han`, color: '#ff5d73' };
+  }
+
+  if (han >= 8) {
+    return { tier: 'limit', word: `LIMIT! ${han} FAN`, sub: `${winnerName} • ${winType}`, color: '#ff9f43' };
+  }
+  if (han >= 5) {
+    return { tier: 'big', word: `DAHSYAT! ${han} FAN`, sub: `${winnerName} • ${winType}`, color: '#ffd166' };
+  }
+  if (han >= 3) {
+    return { tier: 'big', word: `MANTAP! ${han} FAN`, sub: `${winnerName} • ${winType}`, color: '#ffd166' };
+  }
+  return { tier: 'normal', word: `${winType.toUpperCase()}!`, sub: `${winnerName} • ${han} Fan`, color: '#ff5d73' };
 }
 
 let toastTimer = null;
@@ -466,6 +517,13 @@ function renderLobby(room) {
   el.lobbyMode.value = room.settings.mode;
   el.lobbyLength.value = room.settings.length;
   el.lobbyMinFan.value = String(room.settings.minFan);
+  if (el.lobbyFlowers) {
+    el.lobbyFlowers.value = room.settings.useFlowers === false ? '0' : '1';
+    el.lobbyFlowers.disabled = !room.isHost;
+  }
+  if (el.lobbyFlowersWrap) {
+    el.lobbyFlowersWrap.classList.toggle('hidden', room.settings.mode !== 'hongkong');
+  }
   if (el.lobbyTurnTimer) {
     el.lobbyTurnTimer.value = String(room.settings.turnTimeSec !== undefined ? room.settings.turnTimeSec : 15);
     el.lobbyTurnTimer.disabled = !room.isHost;
@@ -565,6 +623,17 @@ function renderMeldsHTML(melds, size = 'xs', ownerName = '') {
   }).join('');
 }
 
+function renderFlowersHTML(flowers, size = 'xs', ownerName = '') {
+  if (!flowers || flowers.length === 0) return '';
+  const tilesHtml = flowers.map((fType) => createTileHTML(fType, {
+    size,
+    colorblind: state.colorblind,
+    inspectHint: ownerName ? `Ubin Bunga / Musim ${ownerName}` : 'Ubin Bunga / Musim',
+    title: getTileNameId(fType)
+  })).join('');
+  return `<div class="mj-flower-group"><span class="mj-flower-group-label">Bunga</span>${tilesHtml}</div>`;
+}
+
 function renderRiver(container, discards, doraTiles, ownerName = '') {
   if (!discards || discards.length === 0) {
     container.innerHTML = '';
@@ -593,6 +662,9 @@ function renderRiver(container, discards, doraTiles, ownerName = '') {
 function formatTableInspectHint(info) {
   if (!info) return '';
   if (info.source === 'dora') return 'Indikator Dora';
+  if (info.source === 'flower') {
+    return info.ownerName ? `Ubin Bunga / Musim ${info.ownerName}` : 'Ubin Bunga / Musim';
+  }
   if (info.source === 'meld') {
     const parts = [info.ownerName ? `Grup Terbuka ${info.ownerName}` : 'Grup Terbuka'];
     if (info.isDora) parts.push('Dora');
@@ -610,6 +682,7 @@ function formatTableInspectHint(info) {
 
 function countVisibleTileCopies(tileType) {
   if (!tileType || !state.room || !state.room.game) return null;
+  if (tileType[1] === 'f') return null;
   const game = state.room.game;
   const isSpec = Boolean(state.room.isSpectator || game.isSpectator);
   let visible = 0;
@@ -710,14 +783,23 @@ function renderKanjiCheatSheet() {
 
 function renderWinningHandsGuide(mode = state.guideHandsMode) {
   if (!el.handsCatalogList) return;
-  const activeMode = mode === 'hongkong' ? 'hongkong' : 'riichi';
+  const activeMode = mode === 'riichi' ? 'riichi' : 'hongkong';
   state.guideHandsMode = activeMode;
   const data = WINNING_HANDS_CATALOG[activeMode];
   if (!data) return;
 
+  const profile = loadProfile();
+  const progress = getCollectionProgress(profile, activeMode);
+
   if (el.handsModeRiichi) el.handsModeRiichi.classList.toggle('active', activeMode === 'riichi');
   if (el.handsModeHk) el.handsModeHk.classList.toggle('active', activeMode === 'hongkong');
   if (el.handsModeIntro) el.handsModeIntro.textContent = data.intro;
+  if (el.handsCollectionSummary) {
+    const label = activeMode === 'riichi' ? 'Riichi' : 'Hong Kong';
+    el.handsCollectionSummary.textContent = `Koleksi ${label}: ${progress.unlockedCount} / ${progress.totalCount} Terbuka`;
+  }
+
+  const checkIcon = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>';
 
   const groupsHtml = data.groups.map((grp) => `
     <section>
@@ -725,16 +807,18 @@ function renderWinningHandsGuide(mode = state.guideHandsMode) {
       <div class="mj-hands-group-grid">
         ${grp.items.map((item) => {
           const isClosed = item.openRule.includes('Wajib Tertutup');
+          const unlocked = Boolean(item.id && progress.unlockedSet.has(item.id));
           const tilesHtml = item.tiles.map((t) => createTileHTML(t, {
             size: 'xs',
             colorblind: state.colorblind,
             title: getTileNameId(t)
           })).join('');
           return `
-            <article class="mj-hand-card">
+            <article class="mj-hand-card ${unlocked ? 'is-unlocked' : ''}">
               <div class="mj-hand-card-head">
                 <h5>${escapeHtml(item.name)}</h5>
                 <div class="mj-hand-badges">
+                  ${unlocked ? `<span class="mj-hand-unlocked">${checkIcon}<span>Terbuka</span></span>` : ''}
                   <span class="mj-hand-val">${escapeHtml(item.value)}</span>
                   <span class="mj-hand-rule ${isClosed ? 'is-closed' : ''}">${escapeHtml(item.openRule)}</span>
                 </div>
@@ -771,6 +855,259 @@ function renderWinningHandsGuide(mode = state.guideHandsMode) {
     : '';
 
   el.handsCatalogList.innerHTML = groupsHtml + payoutHtml;
+}
+
+function renderProfileStatsPanel() {
+  if (!el.profileStatsBody) return;
+  const profile = loadProfile();
+  const hkProg = getCollectionProgress(profile, 'hongkong');
+  const riichiProg = getCollectionProgress(profile, 'riichi');
+  const hkPct = hkProg.totalCount > 0 ? Math.round((hkProg.unlockedCount / hkProg.totalCount) * 100) : 0;
+  const riichiPct = riichiProg.totalCount > 0 ? Math.round((riichiProg.unlockedCount / riichiProg.totalCount) * 100) : 0;
+  const winRate = profile.roundsPlayed > 0
+    ? `${Math.round((profile.roundsWon / profile.roundsPlayed) * 100)}%`
+    : '0%';
+
+  el.profileStatsBody.innerHTML = `
+    <div class="mj-profile-grid">
+      <div class="mj-stat-box">
+        <span class="mj-stat-label">Total Pertandingan</span>
+        <strong class="mj-stat-val">${profile.matchesPlayed}</strong>
+        <span class="mj-stat-sub">Juara #1: ${profile.matchesWon}x</span>
+      </div>
+      <div class="mj-stat-box">
+        <span class="mj-stat-label">Ronde Dimenangkan</span>
+        <strong class="mj-stat-val">${profile.roundsWon}</strong>
+        <span class="mj-stat-sub">${profile.tsumoWins} Tsumo • ${profile.ronWins} Ron (${winRate})</span>
+      </div>
+      <div class="mj-stat-box">
+        <span class="mj-stat-label">Skor Akhir Tertinggi</span>
+        <strong class="mj-stat-val">${profile.bestScore > 0 ? profile.bestScore.toLocaleString('id-ID') : '-'}</strong>
+        <span class="mj-stat-sub">Kena Ron: ${profile.dealIns}x</span>
+      </div>
+      <div class="mj-stat-box">
+        <span class="mj-stat-label">Rekor Fan Hong Kong</span>
+        <strong class="mj-stat-val">${profile.bestFanHk > 0 ? `${profile.bestFanHk} Fan` : '-'}</strong>
+        <span class="mj-stat-sub">Tertinggi dalam 1 ronde</span>
+      </div>
+      <div class="mj-stat-box">
+        <span class="mj-stat-label">Rekor Han Riichi</span>
+        <strong class="mj-stat-val">${profile.bestHanRiichi > 0 ? `${profile.bestHanRiichi} Han` : '-'}</strong>
+        <span class="mj-stat-sub">Tertinggi dalam 1 ronde</span>
+      </div>
+      <div class="mj-stat-box">
+        <span class="mj-stat-label">Total Ronde Dimainkan</span>
+        <strong class="mj-stat-val">${profile.roundsPlayed}</strong>
+        <span class="mj-stat-sub">Tersimpan lokal di perangkat ini</span>
+      </div>
+    </div>
+
+    <div class="mj-collection-panel">
+      <div class="mj-progress-row">
+        <div class="mj-progress-head">
+          <strong>Koleksi Pola Hong Kong</strong>
+          <span class="mj-tabular">${hkProg.unlockedCount} / ${hkProg.totalCount} (${hkPct}%)</span>
+        </div>
+        <div class="mj-progress-track"><div class="mj-progress-fill" style="width:${hkPct}%;"></div></div>
+      </div>
+
+      <div class="mj-progress-row">
+        <div class="mj-progress-head">
+          <strong>Koleksi Yaku Riichi</strong>
+          <span class="mj-tabular">${riichiProg.unlockedCount} / ${riichiProg.totalCount} (${riichiPct}%)</span>
+        </div>
+        <div class="mj-progress-track"><div class="mj-progress-fill is-brass" style="width:${riichiPct}%;"></div></div>
+      </div>
+
+      <div class="mj-profile-foot">
+        <div class="mj-inline-actions">
+          <button type="button" class="mj-btn mj-btn-primary mj-btn-xs" data-open-hands-mode="hongkong">Buka Koleksi Hong Kong</button>
+          <button type="button" class="mj-btn mj-btn-secondary mj-btn-xs" data-open-hands-mode="riichi">Buka Koleksi Riichi</button>
+        </div>
+        <button type="button" class="mj-btn mj-btn-ghost mj-btn-xs" data-reset-profile="1">Reset Statistik Lokal</button>
+      </div>
+    </div>
+  `;
+}
+
+const AWARD_ICONS = {
+  champion: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+  'best-hand': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  sharpshooter: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
+  'iron-wall': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  'call-king': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  donor: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+};
+
+function renderMatchAwardsGrid(awards = []) {
+  if (!awards || awards.length === 0) return '';
+  return `
+    <div class="mj-section-block">
+      <h4 class="mj-section-title">Gelar Akhir Pertandingan</h4>
+      <div class="mj-awards-grid">
+        ${awards.map((a) => `
+          <div class="mj-award-card tone-${escapeHtml(a.tone || 'gold')}">
+            <div class="mj-award-icon">${AWARD_ICONS[a.id] || AWARD_ICONS['best-hand']}</div>
+            <div class="mj-award-body">
+              <span class="mj-award-title">${escapeHtml(a.title)}</span>
+              <span class="mj-award-name">${escapeHtml(a.name)}</span>
+              <span class="mj-award-detail">${escapeHtml(a.detail)}</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderScoreChartSVG(players = [], initialPoints = 20000, roundHistory = []) {
+  if (!roundHistory || roundHistory.length === 0) {
+    return '<p class="mj-muted" style="margin:0;">Belum ada ronde yang selesai untuk ditampilkan di grafik.</p>';
+  }
+
+  const series = players.map((p, idx) => {
+    const preset = getCharacterPreset(p.characterId, idx);
+    const values = [initialPoints, ...roundHistory.map((r) => (r.pointsAfter && r.pointsAfter[idx] !== undefined ? r.pointsAfter[idx] : initialPoints))];
+    return {
+      name: p.name,
+      color: preset.accent,
+      values
+    };
+  });
+
+  const allVals = series.flatMap((s) => s.values);
+  let minVal = Math.min(...allVals);
+  let maxVal = Math.max(...allVals);
+  if (minVal === maxVal) {
+    minVal -= 2000;
+    maxVal += 2000;
+  } else {
+    const pad = Math.max(800, Math.round((maxVal - minVal) * 0.14));
+    minVal -= pad;
+    maxVal += pad;
+  }
+
+  const W = 580;
+  const H = 205;
+  const padL = 52;
+  const padR = 18;
+  const padT = 16;
+  const padB = 30;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const stepCount = roundHistory.length;
+
+  const getX = (i) => padL + (stepCount > 0 ? (i / stepCount) * plotW : 0);
+  const getY = (val) => padT + ((maxVal - val) / (maxVal - minVal)) * plotH;
+
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+    const v = Math.round(maxVal - t * (maxVal - minVal));
+    const y = padT + t * plotH;
+    const label = Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(v);
+    return { y, label };
+  });
+
+  const xLabels = ['Awal', ...roundHistory.map((r, i) => `R${i + 1}`)];
+
+  const legendHtml = series.map((s) => `
+    <span class="mj-chart-legend-item">
+      <span class="mj-chart-swatch" style="background:${s.color};"></span>
+      <span>${escapeHtml(s.name)}</span>
+    </span>
+  `).join('');
+
+  const gridHtml = yTicks.map((t) => `
+    <line x1="${padL}" y1="${t.y.toFixed(1)}" x2="${W - padR}" y2="${t.y.toFixed(1)}" stroke="rgba(217,180,94,0.16)" stroke-dasharray="3 3" />
+    <text x="${padL - 8}" y="${(t.y + 4).toFixed(1)}" text-anchor="end" fill="#c9d9d4" font-size="11">${t.label}</text>
+  `).join('');
+
+  const xLabelsHtml = xLabels.map((lbl, idx) => {
+    const x = getX(idx);
+    return `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#c9d9d4" font-size="11">${escapeHtml(lbl)}</text>`;
+  }).join('');
+
+  const linesHtml = series.map((s) => {
+    const pts = s.values.map((v, i) => `${getX(i).toFixed(1)},${getY(v).toFixed(1)}`).join(' ');
+    const dots = s.values.map((v, i) => `
+      <circle cx="${getX(i).toFixed(1)}" cy="${getY(v).toFixed(1)}" r="3.6" fill="${s.color}" stroke="#0b1f18" stroke-width="1.4">
+        <title>${escapeHtml(s.name)} (${xLabels[i]}): ${v.toLocaleString('id-ID')} poin</title>
+      </circle>
+    `).join('');
+    return `<polyline fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />${dots}`;
+  }).join('');
+
+  return `
+    <div class="mj-chart-box">
+      <div class="mj-chart-legend">${legendHtml}</div>
+      <svg class="mj-score-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik perkembangan poin per ronde">
+        ${gridHtml}
+        ${xLabelsHtml}
+        ${linesHtml}
+      </svg>
+    </div>
+  `;
+}
+
+function renderRoundHistoryTable(roundHistory = [], mode = 'hongkong') {
+  if (!roundHistory || roundHistory.length === 0) {
+    return '';
+  }
+  const unitLabel = mode === 'riichi' ? 'Han' : 'Fan';
+  return `
+    <div class="mj-history-scroll">
+      <table class="mj-score-table">
+        <thead>
+          <tr><th>Ronde</th><th>Hasil</th><th>Nilai / Pola</th><th>Poin</th></tr>
+        </thead>
+        <tbody>
+          ${roundHistory.map((r) => {
+            if (r.type === 'draw') {
+              return `
+                <tr>
+                  <td>${escapeHtml(r.label)}</td>
+                  <td>Seri (Ubin Habis)</td>
+                  <td>${r.tenpaiSeats && r.tenpaiSeats.length > 0 ? `${r.tenpaiSeats.length} pemain Tenpai` : 'Tidak ada Tenpai'}</td>
+                  <td>—</td>
+                </tr>
+              `;
+            }
+            const gain = (r.pointDeltas && r.winnerSeat !== null) ? (r.pointDeltas[r.winnerSeat] || 0) : 0;
+            const resText = r.type === 'tsumo'
+              ? `${escapeHtml(r.winnerName)} (Tsumo)`
+              : `${escapeHtml(r.winnerName)} (Ron dr ${escapeHtml(r.loserName || '-')})`;
+            const topYaku = r.yakuNames && r.yakuNames.length > 0 ? r.yakuNames[0] : '';
+            const valText = topYaku ? `${r.han} ${unitLabel} • ${topYaku}` : `${r.han} ${unitLabel}`;
+            return `
+              <tr>
+                <td>${escapeHtml(r.label)}</td>
+                <td>${resText}</td>
+                <td>${escapeHtml(valText)}</td>
+                <td class="mj-delta-pos">+${gain.toLocaleString('id-ID')}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function openHistoryModal() {
+  if (!el.modalHistory || !el.historyModalBody) return;
+  if (!state.room || !state.room.game) {
+    showToast('Belum ada permainan yang berjalan.');
+    return;
+  }
+  const game = state.room.game;
+  const hist = game.roundHistory || [];
+  const initPts = game.initialPoints || (game.mode === 'riichi' ? 25000 : 20000);
+  el.historyModalBody.innerHTML = `
+    <div style="margin-bottom:14px;">
+      ${renderScoreChartSVG(game.players, initPts, hist)}
+    </div>
+    ${hist.length > 0 ? `<h4 class="mj-section-title">Catatan Per Ronde</h4>${renderRoundHistoryTable(hist, game.mode)}` : ''}
+  `;
+  el.modalHistory.classList.remove('hidden');
 }
 
 function savePrefs() {
@@ -944,6 +1281,7 @@ function renderHudSeatPlate(container, player, isTurn) {
         </div>
         <div class="mj-plate-sub">
           <span class="mj-tabular">${player.points.toLocaleString('id-ID')}</span>
+          ${player.flowers && player.flowers.length > 0 ? `<span class="mj-flower-tag">Bunga ${player.flowers.length}</span>` : ''}
           ${getPlayerStatusBadge(player)}
         </div>
       </div>
@@ -1000,12 +1338,13 @@ function renderOpponentSeat(container, player, isTurn) {
         </div>
         <div class="mj-plate-sub">
           <span class="mj-tabular">${player.points.toLocaleString('id-ID')}</span>
+          ${player.flowers && player.flowers.length > 0 ? `<span class="mj-flower-tag">Bunga ${player.flowers.length}</span>` : ''}
           ${getPlayerStatusBadge(player)}
         </div>
       </div>
     </div>
     <div class="mj-opp-tiles">${backs}</div>
-    <div class="mj-opp-melds">${renderMeldsHTML(player.melds, 'xs', player.name)}</div>
+    <div class="mj-opp-melds">${renderMeldsHTML(player.melds, 'xs', player.name)}${renderFlowersHTML(player.flowers, 'xs', player.name)}</div>
   `;
 }
 
@@ -1080,7 +1419,7 @@ function renderGame(room) {
   el.topRoomCode.textContent = socket.transportMode === 'p2p' ? `${room.roomCode} • P2P` : room.roomCode;
   el.topModeBadge.textContent = game.mode === 'riichi'
     ? 'Mode Riichi (Jepang)'
-    : `Mode Hong Kong (${game.minFan} Fan)`;
+    : `Mode Hong Kong (${game.minFan} Fan${game.useFlowers ? ' • Bunga' : ''})`;
 
   if (el.topSpectatorBadge) {
     const specCount = (room.spectators || []).length;
@@ -1163,11 +1502,13 @@ function renderGame(room) {
       if (state.scene3d) state.scene3d.triggerSeatReaction(matchActorSeat(), '#c77dff');
       playCallChime('kan');
       speakCallout('kan');
+    } else if (msg.includes('membuka Ubin Bunga:')) {
+      showCallBanner('BUNGA!', msg.split(' membuka ')[0], '#ff94a8');
+      if (state.scene3d) state.scene3d.triggerSeatReaction(matchActorSeat(), '#ff94a8');
+      playCallChime('chi');
     } else if (msg.includes('(Tsumo)')) {
-      showCallBanner('TSUMO!', msg.split(' menang')[0], '#ff5d73');
       speakCallout('tsumo');
     } else if (msg.includes('(Ron)')) {
-      showCallBanner('RON!', msg.split(' menang')[0], '#ff5d73');
       speakCallout('ron');
     }
   }
@@ -1210,10 +1551,20 @@ function renderGame(room) {
   }
 
   renderActionBar(game, me, isMyTurn, isSpec);
+  if (el.btnToggleNoCall) {
+    const showNoCall = !isSpec && !me.botTakeover && game.phase !== 'MATCH_END';
+    const noCallOn = Boolean(game.myNoCall);
+    el.btnToggleNoCall.classList.toggle('hidden', !showNoCall);
+    el.btnToggleNoCall.classList.toggle('is-active', noCallOn);
+    el.btnToggleNoCall.setAttribute('aria-pressed', String(noCallOn));
+    if (el.labelNoCall) {
+      el.labelNoCall.textContent = noCallOn ? 'Lewati Klaim: ON' : 'Lewati Klaim';
+    }
+  }
   syncTimerFromGame(game, isMyTurn, isSpec);
   updateBeginnerCoach(game, me, isMyTurn, isSpec);
   renderSelfHand(game, me, isMyTurn, doraSet, orderedHand, isSpec);
-  el.selfMelds.innerHTML = renderMeldsHTML(me.melds, 'sm', me.name);
+  el.selfMelds.innerHTML = renderMeldsHTML(me.melds, 'sm', me.name) + renderFlowersHTML(me.flowers, 'xs', me.name);
   renderChatList(el.gameChatList, room.chat);
 
   if (!isSpec && state.selectedTileId) {
@@ -1296,11 +1647,33 @@ function renderGame(room) {
   }
 
   if (game.phase !== state.lastPhase) {
-    if (game.phase === 'ROUND_END' && game.roundResult && game.roundResult.type !== 'draw') {
-      playWinFanfare();
-      if (state.scene3d && state.is3D) {
-        state.scene3d.triggerWinConfetti(game.roundResult.winnerSeat);
+    if (game.phase === 'ROUND_END' && game.roundResult) {
+      if (game.roundResult.type !== 'draw') {
+        const climax = getWinClimaxInfo(game.mode, game.roundResult);
+        playWinFanfare(climax.tier);
+        showCallBanner(climax.word, climax.sub, climax.color, climax.tier);
+        if (state.scene3d && state.is3D) {
+          state.scene3d.triggerWinConfetti(game.roundResult.winnerSeat, climax.tier);
+        }
       }
+      if (!isSpec && game.viewerSeat >= 0) {
+        const roundDedupeKey = `r_${room.roomCode}_${(game.roundHistory || []).length}_${game.roundResult.type}_${game.roundResult.winnerSeat}`;
+        const rec = recordRoundOutcome(roundDedupeKey, {
+          mode: game.mode,
+          viewerSeat: game.viewerSeat,
+          roundResult: game.roundResult
+        });
+        if (rec && rec.newlyUnlocked && rec.newlyUnlocked.length > 0) {
+          showToast(`Pola baru terbuka di Koleksi (${rec.newlyUnlocked.length} pola)!`);
+        }
+      }
+    } else if (game.phase === 'MATCH_END' && game.matchResult && !isSpec && game.viewerSeat >= 0) {
+      const topPts = game.matchResult.standings && game.matchResult.standings[0] ? game.matchResult.standings[0].points : 0;
+      const matchDedupeKey = `m_${room.roomCode}_${(game.matchResult.roundHistory || []).length}_${topPts}`;
+      recordMatchOutcome(matchDedupeKey, {
+        viewerSeat: game.viewerSeat,
+        matchResult: game.matchResult
+      });
     }
     state.lastPhase = game.phase;
   }
@@ -1528,24 +1901,35 @@ function renderRoundOrMatchModal(room) {
   el.modalRound.classList.remove('hidden');
 
   if (game.phase === 'MATCH_END' && game.matchResult) {
+    const mr = game.matchResult;
+    const hist = mr.roundHistory || game.roundHistory || [];
+    const initPts = mr.initialPoints || game.initialPoints || (game.mode === 'riichi' ? 25000 : 20000);
     el.roundModalTitle.textContent = 'Permainan Selesai';
     el.roundModalBadge.textContent = game.mode === 'riichi' ? 'Riichi' : 'Hong Kong';
     el.roundModalBody.innerHTML = `
-      <p class="mj-muted" style="margin-bottom:14px;">Peringkat akhir seluruh pemain di meja ini:</p>
+      <p class="mj-muted" style="margin:0 0 12px;">Peringkat akhir seluruh pemain di meja ini:</p>
       <table class="mj-score-table">
         <thead>
-          <tr><th>Peringkat</th><th>Pemain</th><th>Skor Akhir</th></tr>
+          <tr><th>#</th><th>Pemain</th><th>Menang</th><th>Kena Ron</th><th>Skor Akhir</th></tr>
         </thead>
         <tbody>
-          ${game.matchResult.standings.map((s) => `
+          ${mr.standings.map((s) => `
             <tr>
               <td>#${s.rank}</td>
               <td>${escapeHtml(s.name)} ${s.isBot ? '(Bot)' : ''}</td>
-              <td><strong>${s.points.toLocaleString('id-ID')}</strong></td>
+              <td class="mj-tabular">${s.stats ? s.stats.wins : 0}x</td>
+              <td class="mj-tabular">${s.stats ? s.stats.dealIns : 0}x</td>
+              <td><strong class="mj-tabular">${s.points.toLocaleString('id-ID')}</strong></td>
             </tr>
           `).join('')}
         </tbody>
       </table>
+      ${renderMatchAwardsGrid(mr.awards)}
+      <div class="mj-section-block">
+        <h4 class="mj-section-title">Grafik Poin per Ronde</h4>
+        ${renderScoreChartSVG(game.players, initPts, hist)}
+      </div>
+      ${hist.length > 0 ? `<div class="mj-section-block"><h4 class="mj-section-title">Riwayat Ronde</h4>${renderRoundHistoryTable(hist, game.mode)}</div>` : ''}
     `;
     el.btnNextRound.classList.add('hidden');
     el.btnBackLobby.classList.remove('hidden');
@@ -1600,6 +1984,7 @@ function renderRoundOrMatchModal(room) {
 
   const tilesHtml = winnerHand.hand.map((t) => createTileHTML(t, { size: 'sm', colorblind: state.colorblind, title: getTileNameId(t) })).join('');
   const meldsHtml = renderMeldsHTML(winnerHand.melds, 'sm');
+  const flowersHtml = renderFlowersHTML(winnerHand.flowers, 'xs', res.winnerName);
   const uraHtml = res.uraDoraIndicators && res.uraDoraIndicators.length > 0
     ? `<div style="margin-bottom:12px;display:flex;align-items:center;gap:8px;"><span class="mj-muted">Ura Dora:</span>${res.uraDoraIndicators.map((t) => createTileHTML(t, { size: 'xs', colorblind: state.colorblind })).join('')}</div>`
     : '';
@@ -1627,6 +2012,7 @@ function renderRoundOrMatchModal(room) {
     <div class="mj-win-hand-row">
       ${tilesHtml}
       ${meldsHtml ? `<span style="width:10px;"></span>${meldsHtml}` : ''}
+      ${flowersHtml ? `<span style="width:10px;"></span>${flowersHtml}` : ''}
     </div>
     ${uraHtml}
     <div class="mj-yaku-list">
@@ -1682,7 +2068,9 @@ el.tabJoin.addEventListener('click', () => switchTab('join'));
 
 document.querySelectorAll('input[name="mode"]').forEach((radio) => {
   radio.addEventListener('change', (e) => {
-    el.wrapMinFan.classList.toggle('hidden', e.target.value !== 'hongkong');
+    const isHk = e.target.value === 'hongkong';
+    el.wrapMinFan.classList.toggle('hidden', !isHk);
+    if (el.wrapUseFlowers) el.wrapUseFlowers.classList.toggle('hidden', !isHk);
   });
 });
 
@@ -1695,9 +2083,10 @@ el.formCreate.addEventListener('submit', (e) => {
   const mode = document.querySelector('input[name="mode"]:checked').value;
   const length = el.selectLength.value;
   const minFan = Number(el.selectMinFan.value);
+  const useFlowers = mode === 'hongkong' && (!el.selectUseFlowers || el.selectUseFlowers.value !== '0');
   const turnTimeSec = el.selectTurnTimer ? Number(el.selectTurnTimer.value) : 15;
 
-  socket.emit('room:create', { playerName, roomName, isPublic, mode, length, minFan, turnTimeSec }, (res) => {
+  socket.emit('room:create', { playerName, roomName, isPublic, mode, length, minFan, useFlowers, turnTimeSec }, (res) => {
     if (!res || !res.ok) {
       showHomeError((res && res.error) || 'Gagal membuat room.');
       return;
@@ -1808,6 +2197,7 @@ function updateLobbySettings() {
     mode: el.lobbyMode.value,
     length: el.lobbyLength.value,
     minFan: Number(el.lobbyMinFan.value),
+    useFlowers: el.lobbyMode.value === 'hongkong' && (!el.lobbyFlowers || el.lobbyFlowers.value !== '0'),
     turnTimeSec: el.lobbyTurnTimer ? Number(el.lobbyTurnTimer.value) : 15,
     isPublic: el.lobbyVisibility ? el.lobbyVisibility.value !== 'private' : true
   }, (res) => {
@@ -1818,6 +2208,7 @@ function updateLobbySettings() {
 el.lobbyMode.addEventListener('change', updateLobbySettings);
 el.lobbyLength.addEventListener('change', updateLobbySettings);
 el.lobbyMinFan.addEventListener('change', updateLobbySettings);
+if (el.lobbyFlowers) el.lobbyFlowers.addEventListener('change', updateLobbySettings);
 if (el.lobbyTurnTimer) el.lobbyTurnTimer.addEventListener('change', updateLobbySettings);
 if (el.lobbyVisibility) el.lobbyVisibility.addEventListener('change', updateLobbySettings);
 
@@ -1942,7 +2333,11 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeAllPopovers();
+  if (e.key === 'Escape') {
+    closeAllPopovers();
+    if (el.modalHistory) el.modalHistory.classList.add('hidden');
+    if (el.modalGuide) el.modalGuide.classList.add('hidden');
+  }
 });
 
 function setSortMode(mode) {
@@ -2126,6 +2521,7 @@ if (el.emotePopover) {
 function openGuideModal(tab = 'buttons') {
   const isBtn = tab === 'buttons';
   const isHands = tab === 'hands';
+  const isStats = tab === 'stats';
   const isKanji = tab === 'kanji';
   const isRules = tab === 'rules';
   el.guideTabButtons.classList.toggle('active', isBtn);
@@ -2134,6 +2530,10 @@ function openGuideModal(tab = 'buttons') {
     el.guideTabHands.classList.toggle('active', isHands);
     el.guideTabHands.setAttribute('aria-selected', String(isHands));
   }
+  if (el.guideTabStats) {
+    el.guideTabStats.classList.toggle('active', isStats);
+    el.guideTabStats.setAttribute('aria-selected', String(isStats));
+  }
   el.guideTabKanji.classList.toggle('active', isKanji);
   el.guideTabKanji.setAttribute('aria-selected', String(isKanji));
   el.guideTabRules.classList.toggle('active', isRules);
@@ -2141,6 +2541,7 @@ function openGuideModal(tab = 'buttons') {
 
   el.guidePanelButtons.classList.toggle('hidden', !isBtn);
   if (el.guidePanelHands) el.guidePanelHands.classList.toggle('hidden', !isHands);
+  if (el.guidePanelStats) el.guidePanelStats.classList.toggle('hidden', !isStats);
   el.guidePanelKanji.classList.toggle('hidden', !isKanji);
   el.guidePanelRules.classList.toggle('hidden', !isRules);
   if (isHands) {
@@ -2149,11 +2550,35 @@ function openGuideModal(tab = 'buttons') {
       || state.guideHandsMode;
     renderWinningHandsGuide(activeMode);
   }
+  if (isStats) renderProfileStatsPanel();
   if (isKanji) renderKanjiCheatSheet();
   el.modalGuide.classList.remove('hidden');
 }
 
 el.btnHomeGuide.addEventListener('click', () => openGuideModal('buttons'));
+if (el.btnHomeStats) {
+  el.btnHomeStats.addEventListener('click', () => openGuideModal('stats'));
+}
+if (el.btnGameHistory) {
+  el.btnGameHistory.addEventListener('click', () => {
+    closeAllPopovers();
+    openHistoryModal();
+  });
+}
+if (el.btnCloseHistory) {
+  el.btnCloseHistory.addEventListener('click', () => el.modalHistory.classList.add('hidden'));
+}
+if (el.modalHistory) {
+  el.modalHistory.addEventListener('click', (e) => {
+    if (e.target === el.modalHistory) el.modalHistory.classList.add('hidden');
+  });
+}
+if (el.btnGameStats) {
+  el.btnGameStats.addEventListener('click', () => {
+    closeAllPopovers();
+    openGuideModal('stats');
+  });
+}
 el.btnGameGuide.addEventListener('click', () => {
   closeAllPopovers();
   openGuideModal('buttons');
@@ -2161,10 +2586,45 @@ el.btnGameGuide.addEventListener('click', () => {
 el.btnOpenGuideInline.addEventListener('click', () => openGuideModal('hands'));
 el.guideTabButtons.addEventListener('click', () => openGuideModal('buttons'));
 if (el.guideTabHands) el.guideTabHands.addEventListener('click', () => openGuideModal('hands'));
+if (el.guideTabStats) el.guideTabStats.addEventListener('click', () => openGuideModal('stats'));
 el.guideTabKanji.addEventListener('click', () => openGuideModal('kanji'));
 el.guideTabRules.addEventListener('click', () => openGuideModal('rules'));
 if (el.handsModeRiichi) el.handsModeRiichi.addEventListener('click', () => renderWinningHandsGuide('riichi'));
 if (el.handsModeHk) el.handsModeHk.addEventListener('click', () => renderWinningHandsGuide('hongkong'));
+if (el.profileStatsBody) {
+  el.profileStatsBody.addEventListener('click', (e) => {
+    const modeBtn = e.target.closest('[data-open-hands-mode]');
+    if (modeBtn) {
+      state.guideHandsMode = modeBtn.dataset.openHandsMode;
+      openGuideModal('hands');
+      renderWinningHandsGuide(modeBtn.dataset.openHandsMode);
+      return;
+    }
+    const resetBtn = e.target.closest('[data-reset-profile]');
+    if (resetBtn) {
+      if (window.confirm('Reset seluruh statistik & koleksi pola lokal di perangkat ini?')) {
+        resetProfile();
+        renderProfileStatsPanel();
+        showToast('Statistik lokal direset.');
+      }
+    }
+  });
+}
+if (el.btnToggleNoCall) {
+  el.btnToggleNoCall.addEventListener('click', () => {
+    if (!state.room || !state.room.game || state.room.isSpectator) return;
+    const nextVal = !Boolean(state.room.game.myNoCall);
+    socket.emit('game:setNoCall', { enabled: nextVal }, (res) => {
+      if (res && !res.ok) {
+        showToast(res.error);
+        return;
+      }
+      showToast(nextVal
+        ? 'Lewati Klaim aktif: Pon/Chi/Kan otomatis dilewati (Ron/Menang tetap muncul).'
+        : 'Lewati Klaim dimatikan.');
+    });
+  });
+}
 el.btnCloseGuide.addEventListener('click', () => el.modalGuide.classList.add('hidden'));
 el.modalGuide.addEventListener('click', (e) => {
   if (e.target === el.modalGuide) el.modalGuide.classList.add('hidden');

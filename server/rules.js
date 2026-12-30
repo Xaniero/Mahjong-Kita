@@ -2,6 +2,8 @@ const {
   ALL_TILE_TYPES,
   WIND_TILES,
   DRAGON_TILES,
+  FLOWER_TILES,
+  SEASON_TILES,
   TILE_ORDER,
   tileSuit,
   tileNum,
@@ -529,6 +531,36 @@ function evaluateRiichiHand(closedTileTypes, ctx) {
   };
 }
 
+function evaluateHongKongFlowers(flowers = [], seatWind = 0, useFlowers = false) {
+  const list = Array.isArray(flowers) ? flowers : [];
+  if (!useFlowers && list.length === 0) return [];
+  if (list.length === 0) {
+    return [{ name: 'Tanpa Bunga (Wu Hua)', han: 1 }];
+  }
+
+  const flowerCount = FLOWER_TILES.filter((t) => list.includes(t)).length;
+  const seasonCount = SEASON_TILES.filter((t) => list.includes(t)).length;
+
+  if (flowerCount === 4 && seasonCount === 4) {
+    return [{ name: 'Delapan Bunga & Musim (Ba Xian)', han: 8 }];
+  }
+
+  const bonus = [];
+  if (flowerCount === 4) {
+    bonus.push({ name: 'Set Lengkap 4 Bunga', han: 2 });
+  } else if (list.includes(`${seatWind + 1}f`)) {
+    bonus.push({ name: 'Bunga Kursi', han: 1 });
+  }
+
+  if (seasonCount === 4) {
+    bonus.push({ name: 'Set Lengkap 4 Musim', han: 2 });
+  } else if (list.includes(`${seatWind + 5}f`)) {
+    bonus.push({ name: 'Musim Kursi', han: 1 });
+  }
+
+  return bonus;
+}
+
 function evaluateHongKongStandardDecomp(decomp, ctx) {
   const openSets = ctx.openMelds.map((m) => ({
     type: m.type === 'chi' ? 'chi' : (m.type === 'pon' ? 'pon' : 'kan'),
@@ -594,6 +626,9 @@ function evaluateHongKongStandardDecomp(decomp, ctx) {
     }
   }
 
+  const flowerBonus = evaluateHongKongFlowers(ctx.flowers, ctx.seatWind, Boolean(ctx.useFlowers));
+  fanList.push(...flowerBonus);
+
   const fan = fanList.reduce((sum, f) => sum + f.han, 0);
   return { yaku: fanList, han: fan };
 }
@@ -649,6 +684,7 @@ function evaluateHongKongHand(closedTileTypes, ctx) {
         ? { name: 'Satu Jenis + Huruf (Hun Yi Se)', han: 3 }
         : { name: 'Satu Jenis Penuh (Qing Yi Se)', han: 7 });
     }
+    yaku.push(...evaluateHongKongFlowers(ctx.flowers, ctx.seatWind, Boolean(ctx.useFlowers)));
     candidates.push({ yaku, han: yaku.reduce((s, f) => s + f.han, 0) });
   }
 
