@@ -103,6 +103,15 @@
               </select>
             </div>
 
+            <div class="mj-field">
+              <label for="select-bot-difficulty">Tingkat Kesulitan Bot AI</label>
+              <select id="select-bot-difficulty">
+                <option value="easy">Santai (Mudah) — Kasual &amp; ramah pemula</option>
+                <option value="normal" selected>Standar (Sedang) — Seimbang</option>
+                <option value="hard">Taktis (Sulit) — Hitung ubin, bertahan &amp; kejar nilai</option>
+              </select>
+            </div>
+
             <div class="mj-form-row">
               <div class="mj-field">
                 <label for="select-turn-timer">Batas Waktu Giliran</label>
@@ -140,11 +149,16 @@
           <div id="home-spectate-offer" class="mj-spectate-offer hidden">
             <button id="btn-offer-spectate" type="button" class="mj-btn mj-btn-gold mj-full">Tonton Meja Ini (Mode Penonton)</button>
           </div>
+          <div id="home-turn-offer" class="mj-spectate-offer hidden">
+            <button id="btn-offer-turn" type="button" class="mj-btn mj-btn-gold mj-full">Atur Relay P2P (TURN) untuk NAT Ketat</button>
+          </div>
 
           <footer class="mj-home-footer">
             <button id="btn-home-guide" type="button" class="mj-link-btn">Panduan &amp; Winning Hands</button>
             <span class="mj-sep">•</span>
             <button id="btn-home-stats" type="button" class="mj-link-btn">Statistik &amp; Koleksi</button>
+            <span id="home-turn-sep" class="mj-sep hidden">•</span>
+            <button id="btn-home-turn" type="button" class="mj-link-btn hidden">Relay P2P (TURN)</button>
             <span class="mj-sep">•</span>
             <span>1–4 pemain (kursi kosong otomatis diisi Bot)</span>
           </footer>
@@ -235,6 +249,14 @@
               <select id="lobby-flowers">
                 <option value="1">Aktif (144 ubin)</option>
                 <option value="0">Mati (136 ubin)</option>
+              </select>
+            </div>
+            <div class="mj-field">
+              <label for="lobby-bot-difficulty">Kesulitan Bot AI</label>
+              <select id="lobby-bot-difficulty">
+                <option value="easy">Santai (Mudah)</option>
+                <option value="normal">Standar (Sedang)</option>
+                <option value="hard">Taktis (Sulit)</option>
               </select>
             </div>
             <div class="mj-field">
@@ -759,6 +781,47 @@
             </article>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div id="modal-turn" class="mj-modal hidden" role="dialog" aria-modal="true" aria-labelledby="turn-modal-title">
+      <div class="mj-modal-sheet" style="max-width:560px;">
+        <div class="mj-modal-head">
+          <h3 id="turn-modal-title">Pengaturan Relay P2P (TURN)</h3>
+          <button id="btn-close-turn" type="button" class="mj-btn mj-btn-ghost mj-btn-xs">Tutup</button>
+        </div>
+        <form id="form-turn-config">
+          <div class="mj-modal-body">
+            <p class="mj-muted" style="margin:0 0 12px;">
+              Koneksi P2P antar-Wi-Fi beda ISP kadang terblokir <strong>Symmetric NAT</strong> jika hanya memakai STUN.
+              Masukkan URL API <strong>Metered.ca Open Relay</strong> (gratis 20 GB/bln, tanpa kartu) atau kredensial server TURN manual agar koneksi tetap tembus.
+            </p>
+            <p id="turn-status-text" class="mj-field-hint" style="margin:0 0 14px;"></p>
+            <div class="mj-field">
+              <label for="input-turn-api">URL API Kredensial TURN (Disarankan — Metered.ca)</label>
+              <input id="input-turn-api" type="text" placeholder="https://nama-app.metered.live/api/v1/turn/credentials?apiKey=..." autocomplete="off">
+            </div>
+            <div class="mj-field">
+              <label for="input-turn-url">Atau Alamat TURN Manual (Opsional)</label>
+              <input id="input-turn-url" type="text" placeholder="turns:global.relay.metered.ca:443?transport=tcp" autocomplete="off">
+            </div>
+            <div class="mj-form-row">
+              <div class="mj-field">
+                <label for="input-turn-user">Username TURN</label>
+                <input id="input-turn-user" type="text" placeholder="Username" autocomplete="off">
+              </div>
+              <div class="mj-field">
+                <label for="input-turn-pass">Credential / Password</label>
+                <input id="input-turn-pass" type="text" placeholder="Credential" autocomplete="off">
+              </div>
+            </div>
+            <p id="turn-form-error" class="mj-error hidden" role="alert"></p>
+          </div>
+          <div class="mj-modal-foot">
+            <button id="btn-reset-turn" type="button" class="mj-btn mj-btn-ghost">Reset (STUN Saja)</button>
+            <button type="submit" class="mj-btn mj-btn-primary">Simpan Relay TURN</button>
+          </div>
+        </form>
       </div>
     </div>
 

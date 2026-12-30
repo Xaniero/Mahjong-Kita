@@ -2,7 +2,7 @@ import { createTileHTML, getTileNameId, getTileDetailInfo } from './tiles.js';
 import { WINNING_HANDS_CATALOG } from './winningHands.js';
 import { loadProfile, resetProfile, recordRoundOutcome, recordMatchOutcome, getCollectionProgress } from './profile.js';
 import { Mahjong3DScene, CHARACTER_ROSTER, getCharacterPreset } from './scene3d.js';
-import { createGameTransport } from './transport.js';
+import { createGameTransport, loadTurnConfig, saveTurnConfig, hasConfiguredTurn } from './transport.js';
 import {
   setSoundConfig,
   getSoundConfig,
@@ -25,6 +25,11 @@ const SESSION_KEY = 'mahjong_session_v1';
 const PREFS_KEY = 'mahjong_prefs_v1';
 const WIND_LABELS = ['Timur', 'Selatan', 'Barat', 'Utara'];
 const WIND_KANJI = ['東', '南', '西', '北'];
+const BOT_DIFFICULTY_LABELS = {
+  easy: 'Santai',
+  normal: 'Standar',
+  hard: 'Taktis'
+};
 const TILE_SORT_ORDER = [
   '1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m',
   '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p',
@@ -93,6 +98,7 @@ const el = {
   selectLength: document.getElementById('select-length'),
   selectMinFan: document.getElementById('select-min-fan'),
   selectUseFlowers: document.getElementById('select-use-flowers'),
+  selectBotDifficulty: document.getElementById('select-bot-difficulty'),
   selectTurnTimer: document.getElementById('select-turn-timer'),
   wrapMinFan: document.getElementById('wrap-min-fan'),
   wrapUseFlowers: document.getElementById('wrap-use-flowers'),
@@ -101,8 +107,22 @@ const el = {
   homeError: document.getElementById('home-error'),
   homeSpectateOffer: document.getElementById('home-spectate-offer'),
   btnOfferSpectate: document.getElementById('btn-offer-spectate'),
+  homeTurnOffer: document.getElementById('home-turn-offer'),
+  btnOfferTurn: document.getElementById('btn-offer-turn'),
   btnHomeGuide: document.getElementById('btn-home-guide'),
   btnHomeStats: document.getElementById('btn-home-stats'),
+  homeTurnSep: document.getElementById('home-turn-sep'),
+  btnHomeTurn: document.getElementById('btn-home-turn'),
+  modalTurn: document.getElementById('modal-turn'),
+  btnCloseTurn: document.getElementById('btn-close-turn'),
+  turnStatusText: document.getElementById('turn-status-text'),
+  formTurnConfig: document.getElementById('form-turn-config'),
+  inputTurnApi: document.getElementById('input-turn-api'),
+  inputTurnUrl: document.getElementById('input-turn-url'),
+  inputTurnUser: document.getElementById('input-turn-user'),
+  inputTurnPass: document.getElementById('input-turn-pass'),
+  turnFormError: document.getElementById('turn-form-error'),
+  btnResetTurn: document.getElementById('btn-reset-turn'),
   publicRoomsList: document.getElementById('public-rooms-list'),
   publicRoomsCount: document.getElementById('public-rooms-count'),
   publicRoomsNote: document.getElementById('public-rooms-note'),
@@ -119,6 +139,7 @@ const el = {
   lobbyMinFanWrap: document.getElementById('lobby-min-fan-wrap'),
   lobbyFlowers: document.getElementById('lobby-flowers'),
   lobbyFlowersWrap: document.getElementById('lobby-flowers-wrap'),
+  lobbyBotDifficulty: document.getElementById('lobby-bot-difficulty'),
   lobbyTurnTimer: document.getElementById('lobby-turn-timer'),
   lobbyVisibility: document.getElementById('lobby-visibility'),
   lobbyCharPicker: document.getElementById('lobby-char-picker'),
@@ -425,17 +446,21 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 2600);
 }
 
-function showHomeError(msg, canSpectate = false) {
+function showHomeError(msg, canSpectate = false, offerTurn = false) {
   if (!msg) {
     el.homeError.classList.add('hidden');
     el.homeError.textContent = '';
     if (el.homeSpectateOffer) el.homeSpectateOffer.classList.add('hidden');
+    if (el.homeTurnOffer) el.homeTurnOffer.classList.add('hidden');
     return;
   }
   el.homeError.textContent = msg;
   el.homeError.classList.remove('hidden');
   if (el.homeSpectateOffer) {
     el.homeSpectateOffer.classList.toggle('hidden', !canSpectate);
+  }
+  if (el.homeTurnOffer) {
+    el.homeTurnOffer.classList.toggle('hidden', !offerTurn);
   }
 }
 
@@ -553,6 +578,7 @@ function renderPublicRoomsList(rooms = []) {
 
   el.publicRoomsList.innerHTML = list.map((r) => {
     const modeLabel = r.mode === 'riichi' ? 'Riichi' : `Hong Kong (${r.minFan}F)`;
+    const diffLabel = BOT_DIFFICULTY_LABELS[r.botDifficulty] || 'Standar';
     const timerLabel = r.turnTimeSec > 0 ? `${r.turnTimeSec}d` : 'Bebas';
     const dots = [];
     for (let i = 0; i < 4; i++) {
@@ -578,6 +604,8 @@ function renderPublicRoomsList(rooms = []) {
             <span>Host: ${escapeHtml(r.hostName)}</span>
             <span>•</span>
             <span>${modeLabel}</span>
+            <span>•</span>
+            <span>Bot ${diffLabel}</span>
             <span>•</span>
             <span>Timer ${timerLabel}</span>
           </div>
@@ -632,6 +660,10 @@ function renderLobby(room) {
   }
   if (el.lobbyFlowersWrap) {
     el.lobbyFlowersWrap.classList.toggle('hidden', room.settings.mode !== 'hongkong');
+  }
+  if (el.lobbyBotDifficulty) {
+    el.lobbyBotDifficulty.value = room.settings.botDifficulty || 'normal';
+    el.lobbyBotDifficulty.disabled = !room.isHost;
   }
   if (el.lobbyTurnTimer) {
     el.lobbyTurnTimer.value = String(room.settings.turnTimeSec !== undefined ? room.settings.turnTimeSec : 15);
@@ -693,8 +725,9 @@ function renderLobby(room) {
       `;
     }
 
+    const diffLabel = BOT_DIFFICULTY_LABELS[room.settings && room.settings.botDifficulty] || 'Standar';
     const status = seatObj.isBot
-      ? 'Bot AI'
+      ? `Bot AI (${diffLabel})`
       : (seatObj.isHost ? 'Host' : (seatObj.connected ? 'Terhubung' : 'Terputus'));
     return `
       <div class="mj-seat-card ${isSelf ? 'is-self' : ''}" style="border-color:${isSelf ? char.accent : ''};">
@@ -1535,9 +1568,12 @@ function renderGame(room) {
   const doraSet = new Set(game.doraTiles || []);
 
   el.topRoomCode.textContent = socket.transportMode === 'p2p' ? `${room.roomCode} • P2P` : room.roomCode;
+  const hasAnyBot = game.players.some((p) => p.isBot || p.botTakeover);
+  const diffLabel = BOT_DIFFICULTY_LABELS[game.botDifficulty] || 'Standar';
+  const botSuffix = hasAnyBot ? ` • Bot ${diffLabel}` : '';
   el.topModeBadge.textContent = game.mode === 'riichi'
-    ? 'Mode Riichi (Jepang)'
-    : `Mode Hong Kong (${game.minFan} Fan${game.useFlowers ? ' • Bunga' : ''})`;
+    ? `Mode Riichi (Jepang)${botSuffix}`
+    : `Mode Hong Kong (${game.minFan} Fan${game.useFlowers ? ' • Bunga' : ''})${botSuffix}`;
 
   if (el.topSpectatorBadge) {
     const specCount = (room.spectators || []).length;
@@ -2213,9 +2249,10 @@ el.formCreate.addEventListener('submit', (e) => {
   const length = el.selectLength.value;
   const minFan = Number(el.selectMinFan.value);
   const useFlowers = mode === 'hongkong' && (!el.selectUseFlowers || el.selectUseFlowers.value !== '0');
+  const botDifficulty = el.selectBotDifficulty ? el.selectBotDifficulty.value : 'normal';
   const turnTimeSec = el.selectTurnTimer ? Number(el.selectTurnTimer.value) : 15;
 
-  socket.emit('room:create', { playerName, roomName, isPublic, mode, length, minFan, useFlowers, turnTimeSec }, (res) => {
+  socket.emit('room:create', { playerName, roomName, isPublic, mode, length, minFan, useFlowers, botDifficulty, turnTimeSec }, (res) => {
     if (!res || !res.ok) {
       showHomeError((res && res.error) || 'Gagal membuat room.');
       return;
@@ -2244,7 +2281,11 @@ function joinRoomRequest(asSpectator = false, overrideCode = null) {
 
   socket.emit('room:join', { playerName, roomCode, asSpectator }, (res) => {
     if (!res || !res.ok) {
-      showHomeError((res && res.error) || 'Gagal bergabung ke meja.', Boolean(res && res.canSpectate));
+      showHomeError(
+        (res && res.error) || 'Gagal bergabung ke meja.',
+        Boolean(res && res.canSpectate),
+        Boolean(res && res.p2pNatBlocked)
+      );
       if (res && res.error && res.error.includes('Nama pemain')) {
         el.inputPlayerName.focus();
       }
@@ -2327,6 +2368,7 @@ function updateLobbySettings() {
     length: el.lobbyLength.value,
     minFan: Number(el.lobbyMinFan.value),
     useFlowers: el.lobbyMode.value === 'hongkong' && (!el.lobbyFlowers || el.lobbyFlowers.value !== '0'),
+    botDifficulty: el.lobbyBotDifficulty ? el.lobbyBotDifficulty.value : 'normal',
     turnTimeSec: el.lobbyTurnTimer ? Number(el.lobbyTurnTimer.value) : 15,
     isPublic: el.lobbyVisibility ? el.lobbyVisibility.value !== 'private' : true
   }, (res) => {
@@ -2338,8 +2380,61 @@ el.lobbyMode.addEventListener('change', updateLobbySettings);
 el.lobbyLength.addEventListener('change', updateLobbySettings);
 el.lobbyMinFan.addEventListener('change', updateLobbySettings);
 if (el.lobbyFlowers) el.lobbyFlowers.addEventListener('change', updateLobbySettings);
+if (el.lobbyBotDifficulty) el.lobbyBotDifficulty.addEventListener('change', updateLobbySettings);
 if (el.lobbyTurnTimer) el.lobbyTurnTimer.addEventListener('change', updateLobbySettings);
 if (el.lobbyVisibility) el.lobbyVisibility.addEventListener('change', updateLobbySettings);
+
+function openTurnModal() {
+  if (!el.modalTurn) return;
+  const cfg = loadTurnConfig();
+  if (el.inputTurnApi) el.inputTurnApi.value = cfg.apiUrl;
+  if (el.inputTurnUrl) el.inputTurnUrl.value = cfg.turnUrl;
+  if (el.inputTurnUser) el.inputTurnUser.value = cfg.username;
+  if (el.inputTurnPass) el.inputTurnPass.value = cfg.credential;
+  if (el.turnFormError) el.turnFormError.classList.add('hidden');
+  if (el.turnStatusText) {
+    el.turnStatusText.textContent = hasConfiguredTurn()
+      ? 'Status saat ini: Relay TURN terkonfigurasi (siap menembus Symmetric NAT).'
+      : 'Status saat ini: STUN saja (belum ada server TURN).';
+  }
+  el.modalTurn.classList.remove('hidden');
+}
+
+if (el.btnHomeTurn) el.btnHomeTurn.addEventListener('click', openTurnModal);
+if (el.btnOfferTurn) el.btnOfferTurn.addEventListener('click', openTurnModal);
+if (el.btnCloseTurn) el.btnCloseTurn.addEventListener('click', () => el.modalTurn.classList.add('hidden'));
+if (el.modalTurn) {
+  el.modalTurn.addEventListener('click', (e) => {
+    if (e.target === el.modalTurn) el.modalTurn.classList.add('hidden');
+  });
+}
+if (el.formTurnConfig) {
+  el.formTurnConfig.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const res = saveTurnConfig({
+      apiUrl: el.inputTurnApi ? el.inputTurnApi.value : '',
+      turnUrl: el.inputTurnUrl ? el.inputTurnUrl.value : '',
+      username: el.inputTurnUser ? el.inputTurnUser.value : '',
+      credential: el.inputTurnPass ? el.inputTurnPass.value : ''
+    });
+    if (!res.ok) {
+      if (el.turnFormError) {
+        el.turnFormError.textContent = res.error;
+        el.turnFormError.classList.remove('hidden');
+      }
+      return;
+    }
+    el.modalTurn.classList.add('hidden');
+    showToast(hasConfiguredTurn() ? 'Relay P2P (TURN) disimpan! Coba gabung atau buat meja lagi.' : 'Konfigurasi TURN dihapus.');
+  });
+}
+if (el.btnResetTurn) {
+  el.btnResetTurn.addEventListener('click', () => {
+    saveTurnConfig({});
+    openTurnModal();
+    showToast('Relay TURN direset ke STUN standar.');
+  });
+}
 
 if (el.lobbyCharPicker) {
   el.lobbyCharPicker.addEventListener('click', (e) => {
@@ -3045,6 +3140,8 @@ socket.on('connect', () => {
   if (socket.transportMode === 'p2p') {
     const sub = document.querySelector('.mj-subtitle');
     if (sub) sub.textContent = `${sub.textContent} • Mode P2P Langsung (Tanpa Server Laptop)`;
+    if (el.btnHomeTurn) el.btnHomeTurn.classList.remove('hidden');
+    if (el.homeTurnSep) el.homeTurnSep.classList.remove('hidden');
     if (el.lobbyStartHint) {
       el.lobbyStartHint.textContent = 'Mode P2P aktif: perangkat pembuat room menjadi Host meja (biarkan layar tetap menyala selama bermain). Kursi kosong otomatis diisi Bot.';
     }

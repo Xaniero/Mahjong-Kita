@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { MahjongGameEngine } = require('./gameEngine');
+const { normalizeBotDifficulty, VALID_BOT_DIFFICULTIES } = require('./bot');
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 30;
@@ -78,6 +79,7 @@ class RoomManager {
         mode: room.settings.mode,
         length: room.settings.length,
         minFan: room.settings.minFan,
+        botDifficulty: room.settings.botDifficulty,
         turnTimeSec: room.settings.turnTimeSec,
         humanCount: humans.length,
         botCount: bots.length,
@@ -133,6 +135,7 @@ class RoomManager {
     const length = ['single', 'east', 'south'].includes(payload.length) ? payload.length : 'east';
     const minFan = [0, 1, 3].includes(Number(payload.minFan)) ? Number(payload.minFan) : 0;
     const useFlowers = mode === 'hongkong' && payload.useFlowers !== false;
+    const botDifficulty = normalizeBotDifficulty(payload.botDifficulty);
     const rawTurn = payload.turnTimeSec !== undefined ? Number(payload.turnTimeSec) : 15;
     const turnTimeSec = [0, 15, 20, 30].includes(rawTurn) ? rawTurn : 15;
     const claimTimeSec = turnTimeSec > 0 ? 10 : 0;
@@ -142,7 +145,7 @@ class RoomManager {
     const room = {
       code,
       hostToken: token,
-      settings: { mode, length, minFan, useFlowers, turnTimeSec, claimTimeSec, isPublic, roomName },
+      settings: { mode, length, minFan, useFlowers, botDifficulty, turnTimeSec, claimTimeSec, isPublic, roomName },
       seats: [
         {
           seat: 0,
@@ -390,6 +393,9 @@ class RoomManager {
     } else if (ctx.room.settings.mode !== 'hongkong') {
       ctx.room.settings.useFlowers = false;
     }
+    if (VALID_BOT_DIFFICULTIES.includes(payload.botDifficulty)) {
+      ctx.room.settings.botDifficulty = payload.botDifficulty;
+    }
     if (payload.turnTimeSec !== undefined && [0, 15, 20, 30].includes(Number(payload.turnTimeSec))) {
       ctx.room.settings.turnTimeSec = Number(payload.turnTimeSec);
       ctx.room.settings.claimTimeSec = ctx.room.settings.turnTimeSec > 0 ? 10 : 0;
@@ -471,6 +477,7 @@ class RoomManager {
       length: ctx.room.settings.length,
       minFan: ctx.room.settings.minFan,
       useFlowers: ctx.room.settings.useFlowers,
+      botDifficulty: ctx.room.settings.botDifficulty,
       turnTimeSec: ctx.room.settings.turnTimeSec,
       claimTimeSec: ctx.room.settings.claimTimeSec,
       players: ctx.room.seats.map((s, idx) => ({

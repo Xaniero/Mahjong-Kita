@@ -19,7 +19,7 @@ const {
   getRiichiDiscardCandidates,
   isFuriten
 } = require('./rules');
-const { chooseBotTurnAction, chooseBotClaimAction } = require('./bot');
+const { chooseBotTurnAction, chooseBotClaimAction, normalizeBotDifficulty } = require('./bot');
 
 const DEFAULT_START_POINTS = {
   riichi: 25000,
@@ -32,6 +32,7 @@ class MahjongGameEngine {
     this.length = options.length || 'east';
     this.minFan = Number.isInteger(options.minFan) ? options.minFan : 0;
     this.useFlowers = this.mode === 'hongkong' && options.useFlowers !== false;
+    this.botDifficulty = normalizeBotDifficulty(options.botDifficulty);
     this.turnTimeSec = options.turnTimeSec !== undefined ? Number(options.turnTimeSec) : 15;
     this.claimTimeSec = options.claimTimeSec !== undefined
       ? Number(options.claimTimeSec)
@@ -1291,6 +1292,7 @@ class MahjongGameEngine {
       length: this.length,
       minFan: this.minFan,
       useFlowers: this.useFlowers,
+      botDifficulty: this.botDifficulty,
       roundWind: this.roundWind,
       roundWindName: WIND_NAMES[this.roundWind] || 'Timur',
       roundNumber: this.roundNumber,

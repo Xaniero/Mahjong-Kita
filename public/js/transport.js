@@ -1,14 +1,154 @@
 import { RoomManager } from './p2pEngine.js';
 
 const PEER_PREFIX = 'mahjongkita-p2p-v1-';
-const ICE_CONFIG = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun.cloudflare.com:3478' }
-  ]
-};
+const TURN_STORAGE_KEY = 'mahjong_kita_turn_v1';
+
+// Opsional: isi URL API Metered.ca gratis (20 GB/bln) atau server TURN tetap di sini
+// agar semua pemain di GitHub Pages otomatis memakai relay saat kena Symmetric NAT.
+const DEFAULT_TURN_API_URL = '';
+const DEFAULT_TURN_SERVERS = [];
+
+const BASE_STUN_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun3.l.google.com:19302' },
+  { urls: 'stun:stun4.l.google.com:19302' },
+  { urls: 'stun:stun.l.google.com:3478' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+];
+
+let cachedTurnApi = { url: '', expiresAt: 0, servers: [] };
+
+function isSafeHttpsUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || '').trim());
+    return parsed.protocol === 'https:';
+  } catch (_) {
+    return false;
+  }
+}
+
+function isValidTurnUrl(raw) {
+  const s = String(raw || '').trim();
+  return /^turns?:[^\s]+$/i.test(s);
+}
+
+export function loadTurnConfig() {
+  const fallback = { apiUrl: '', turnUrl: '', username: '', credential: '' };
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const raw = localStorage.getItem(TURN_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return {
+      apiUrl: typeof parsed.apiUrl === 'string' ? parsed.apiUrl.trim() : '',
+      turnUrl: typeof parsed.turnUrl === 'string' ? parsed.turnUrl.trim() : '',
+      username: typeof parsed.username === 'string' ? parsed.username.trim() : '',
+      credential: typeof parsed.credential === 'string' ? parsed.credential.trim() : ''
+    };
+  } catch (_) {
+    return fallback;
+  }
+}
+
+export function saveTurnConfig(cfg = {}) {
+  const clean = {
+    apiUrl: String(cfg.apiUrl || '').trim(),
+    turnUrl: String(cfg.turnUrl || '').trim(),
+    username: String(cfg.username || '').trim(),
+    credential: String(cfg.credential || '').trim()
+  };
+  if (clean.apiUrl && !isSafeHttpsUrl(clean.apiUrl)) {
+    return { ok: false, error: 'URL API TURN harus diawali https://' };
+  }
+  if (clean.turnUrl && !isValidTurnUrl(clean.turnUrl)) {
+    return { ok: false, error: 'Alamat TURN manual harus diawali turn: atau turns:' };
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (!clean.apiUrl && !clean.turnUrl) {
+        localStorage.removeItem(TURN_STORAGE_KEY);
+      } else {
+        localStorage.setItem(TURN_STORAGE_KEY, JSON.stringify(clean));
+      }
+    }
+    cachedTurnApi = { url: '', expiresAt: 0, servers: [] };
+    return { ok: true, config: clean };
+  } catch (_) {
+    return { ok: false, error: 'Gagal menyimpan konfigurasi TURN di browser.' };
+  }
+}
+
+export function hasConfiguredTurn() {
+  const saved = loadTurnConfig();
+  return Boolean(
+    DEFAULT_TURN_SERVERS.length > 0 ||
+    isSafeHttpsUrl(DEFAULT_TURN_API_URL) ||
+    isSafeHttpsUrl(saved.apiUrl) ||
+    isValidTurnUrl(saved.turnUrl)
+  );
+}
+
+async function fetchTurnServersFromApi(apiUrl) {
+  if (!isSafeHttpsUrl(apiUrl) || typeof fetch !== 'function') return [];
+  const now = Date.now();
+  if (cachedTurnApi.url === apiUrl && cachedTurnApi.expiresAt > now) {
+    return cachedTurnApi.servers;
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
+  try {
+    const res = await fetch(apiUrl, {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-store',
+      signal: controller ? controller.signal : undefined
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const rawList = Array.isArray(data) ? data : (Array.isArray(data && data.iceServers) ? data.iceServers : []);
+    const servers = rawList.filter((item) => item && item.urls);
+    cachedTurnApi = { url: apiUrl, expiresAt: now + 10 * 60 * 1000, servers };
+    return servers;
+  } catch (err) {
+    console.warn('[Mahjong P2P] Gagal memuat kredensial TURN API:', err && err.message ? err.message : err);
+    return [];
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function resolveIceConfig() {
+  const servers = [...BASE_STUN_SERVERS, ...DEFAULT_TURN_SERVERS];
+  const saved = loadTurnConfig();
+
+  if (isValidTurnUrl(saved.turnUrl)) {
+    const manual = { urls: saved.turnUrl };
+    if (saved.username) manual.username = saved.username;
+    if (saved.credential) manual.credential = saved.credential;
+    servers.push(manual);
+  }
+
+  const apiUrl = isSafeHttpsUrl(saved.apiUrl) ? saved.apiUrl : DEFAULT_TURN_API_URL;
+  if (isSafeHttpsUrl(apiUrl)) {
+    const fetched = await fetchTurnServersFromApi(apiUrl);
+    for (const s of fetched) servers.push(s);
+  }
+
+  const hasRelay = servers.some((s) => {
+    const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
+    return urls.some((u) => /^turns?:/i.test(String(u || '')));
+  });
+
+  return {
+    iceConfig: {
+      iceServers: servers,
+      iceCandidatePoolSize: 4
+    },
+    hasRelay
+  };
+}
 
 function getPeerConstructor() {
   if (typeof window === 'undefined') return null;
@@ -68,11 +208,14 @@ class WebRTCP2PTransport {
     this.connSeq = 1;
     this.wakeLock = null;
     this.signalingReady = false;
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && this.role === 'host') {
           this.acquireWakeLock();
+          this.ensureHostSignalingAlive();
         }
       });
     }
@@ -105,8 +248,33 @@ class WebRTCP2PTransport {
     }
   }
 
+  ensureHostSignalingAlive() {
+    if (this.role !== 'host' || !this.peer || this.peer.destroyed) return;
+    if (this.peer.disconnected) {
+      try {
+        console.info('[Mahjong P2P] Menyambung ulang signaling Host...');
+        this.peer.reconnect();
+      } catch (_) {}
+    }
+  }
+
+  scheduleHostReconnect() {
+    if (this.role !== 'host' || !this.peer || this.peer.destroyed) return;
+    if (this.reconnectAttempts >= 6) return;
+    clearTimeout(this.reconnectTimer);
+    const delayMs = Math.min(15000, 1500 * Math.pow(1.6, this.reconnectAttempts));
+    this.reconnectAttempts++;
+    this.reconnectTimer = setTimeout(() => {
+      this.ensureHostSignalingAlive();
+    }, delayMs);
+  }
+
   teardown() {
     this.releaseWakeLock();
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
+
     for (const pending of this.pendingRpcs.values()) {
       clearTimeout(pending.timer);
       if (typeof pending.cb === 'function') {
@@ -181,7 +349,7 @@ class WebRTCP2PTransport {
     done({ ok: false, error: 'Belum terhubung ke room.' });
   }
 
-  startHostRoom(payload, done) {
+  async startHostRoom(payload, done) {
     this.teardown();
 
     const socketsMap = new Map();
@@ -212,26 +380,36 @@ class WebRTCP2PTransport {
       return;
     }
 
+    const { iceConfig, hasRelay } = await resolveIceConfig();
+    if (this.role !== 'host' || !this.roomManager) return;
+
     const peerId = `${PEER_PREFIX}${createRes.roomCode}`;
     let settled = false;
     const finishOnce = (extra = {}) => {
       if (settled) return;
       settled = true;
       clearTimeout(openTimeout);
-      done({ ...createRes, ...extra });
+      done({ ...createRes, hasRelay, ...extra });
     };
 
     const openTimeout = setTimeout(() => {
       finishOnce({ p2pPending: true });
-    }, 4500);
+    }, 5500);
 
     try {
-      const peer = new PeerCtor(peerId, { config: ICE_CONFIG });
+      const peer = new PeerCtor(peerId, { config: iceConfig });
       this.peer = peer;
 
       peer.on('open', () => {
         this.signalingReady = true;
+        this.reconnectAttempts = 0;
+        console.info(`[Mahjong P2P] Host siap (${createRes.roomCode}) | TURN Relay: ${hasRelay ? 'Aktif' : 'Belum diatur (STUN saja)'}`);
         finishOnce({ p2pReady: true });
+      });
+
+      peer.on('disconnected', () => {
+        this.signalingReady = false;
+        this.scheduleHostReconnect();
       });
 
       peer.on('connection', (conn) => {
@@ -239,13 +417,13 @@ class WebRTCP2PTransport {
       });
 
       peer.on('error', (err) => {
-        console.warn('P2P Host error:', err && err.type, err);
+        console.warn('[Mahjong P2P] Host error:', err && err.type, err);
         if (!settled) {
           finishOnce({ p2pOffline: true });
         }
       });
     } catch (err) {
-      console.warn('Gagal inisialisasi PeerJS Host:', err);
+      console.warn('[Mahjong P2P] Gagal inisialisasi PeerJS Host:', err);
       finishOnce({ p2pOffline: true });
     }
   }
@@ -263,6 +441,13 @@ class WebRTCP2PTransport {
       }
     };
     socketsMap.set(sockId, remoteSocket);
+
+    const pc = conn.peerConnection;
+    if (pc) {
+      pc.addEventListener('iceconnectionstatechange', () => {
+        console.info(`[Mahjong P2P] Host<-Guest (${sockId}) ICE:`, pc.iceConnectionState);
+      });
+    }
 
     conn.on('data', (msg) => {
       if (!msg || msg.kind !== 'rpc' || !this.roomManager) return;
@@ -283,7 +468,7 @@ class WebRTCP2PTransport {
     conn.on('error', cleanupPeer);
   }
 
-  joinRemoteRoom(payload, done) {
+  async joinRemoteRoom(payload, done) {
     const code = String(payload.roomCode || '').trim().toUpperCase();
     if (code.length < 4) {
       done({ ok: false, error: 'Masukkan kode room 6 karakter dari temanmu.' });
@@ -299,28 +484,67 @@ class WebRTCP2PTransport {
     this.teardown();
     this.role = 'guest';
 
+    const { iceConfig, hasRelay } = await resolveIceConfig();
+    if (this.role !== 'guest') return;
+
+    let stage = 'signaling';
+    let lastIceState = 'new';
     let settled = false;
-    const failOnce = (msg) => {
+    const failOnce = (msg, extra = {}) => {
       if (settled) return;
       settled = true;
       clearTimeout(connectTimer);
       this.teardown();
-      done({ ok: false, error: msg });
+      done({ ok: false, error: msg, ...extra });
+    };
+
+    const buildNatError = () => {
+      if (hasRelay) {
+        return 'Koneksi P2P ke Host gagal meski Relay TURN aktif. Pastikan Host masih membuka game atau coba tukar Host.';
+      }
+      return 'Koneksi P2P terblokir NAT/Router antar-jaringan (Symmetric NAT). Coba tukar Host ke teman lain, atur Relay P2P (TURN) di bawah, atau main lewat Server Ngrok.';
     };
 
     const connectTimer = setTimeout(() => {
-      failOnce('Tidak dapat terhubung ke Host room. Pastikan kode benar, Host masih membuka game, atau coba gunakan Wi-Fi.');
-    }, 12000);
+      if (stage === 'signaling') {
+        failOnce('Server signaling P2P (0.peerjs.com) tidak merespons. Periksa koneksi/DNS lalu coba lagi.');
+      } else if (stage === 'ice') {
+        failOnce(buildNatError(), { p2pNatBlocked: true });
+      } else {
+        failOnce('Host tidak merespons permintaan masuk meja. Pastikan Host masih membuka game.');
+      }
+    }, 18000);
 
     try {
-      const peer = new PeerCtor({ config: ICE_CONFIG });
+      const peer = new PeerCtor({ config: iceConfig });
       this.peer = peer;
 
-      peer.on('open', () => {
+      peer.on('open', (myId) => {
+        stage = 'ice';
+        console.info(`[Mahjong P2P] Guest signaling siap (${myId}) -> menghubungkan ke ${code} | TURN Relay: ${hasRelay ? 'Aktif' : 'STUN saja'}`);
         const conn = peer.connect(`${PEER_PREFIX}${code}`, { reliable: true });
         this.guestConn = conn;
 
+        let iceWatched = false;
+        const watchIce = () => {
+          if (iceWatched) return;
+          const pc = conn.peerConnection;
+          if (!pc) return;
+          iceWatched = true;
+          pc.addEventListener('iceconnectionstatechange', () => {
+            lastIceState = pc.iceConnectionState;
+            console.info('[Mahjong P2P] Guest ICE state:', lastIceState);
+            if (!settled && lastIceState === 'failed') {
+              failOnce(buildNatError(), { p2pNatBlocked: true });
+            }
+          });
+        };
+        watchIce();
+        setTimeout(watchIce, 300);
+
         conn.on('open', () => {
+          stage = 'join_rpc';
+          console.info('[Mahjong P2P] DataChannel terbuka, mengirim room:join...');
           this.sendGuestRpc('room:join', { ...payload, roomCode: code }, (res) => {
             if (settled) return;
             settled = true;
@@ -350,20 +574,24 @@ class WebRTCP2PTransport {
 
         conn.on('close', () => {
           if (!settled) {
-            failOnce('Koneksi ke Host terputus.');
+            failOnce(stage === 'ice' ? buildNatError() : 'Koneksi ke Host terputus.', { p2pNatBlocked: stage === 'ice' });
           } else {
             this.dispatch('disconnect');
           }
         });
 
-        conn.on('error', () => {
-          failOnce('Gagal membuat koneksi Peer-to-Peer ke Host.');
+        conn.on('error', (err) => {
+          console.warn('[Mahjong P2P] Conn error:', err);
+          failOnce(stage === 'ice' ? buildNatError() : 'Gagal membuat koneksi Peer-to-Peer ke Host.', { p2pNatBlocked: stage === 'ice' });
         });
       });
 
       peer.on('error', (err) => {
+        console.warn('[Mahjong P2P] Guest peer error:', err && err.type, err);
         if (err && err.type === 'peer-unavailable') {
           failOnce('Room tidak ditemukan atau Host sudah menutup permainan.');
+        } else if (stage === 'ice') {
+          failOnce(buildNatError(), { p2pNatBlocked: true });
         } else {
           failOnce('Gagal terhubung ke jaringan P2P. Periksa koneksi internetmu.');
         }

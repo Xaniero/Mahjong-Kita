@@ -91,16 +91,17 @@ async function run() {
     const badName = roomManager.createRoom(s1, { playerName: '---', mode: 'hongkong' });
     assert.strictEqual(badName.ok, false, 'Nama simbol harus ditolak');
 
-    const created = roomManager.createRoom(s1, { playerName: 'Damar', roomName: 'Meja Santai', isPublic: true, mode: 'riichi', length: 'single' });
+    const created = roomManager.createRoom(s1, { playerName: 'Damar', roomName: 'Meja Santai', isPublic: true, mode: 'riichi', length: 'single', botDifficulty: 'hard' });
     assert.strictEqual(created.ok, true);
     assert.strictEqual(created.roomCode.length, 6);
 
     const publicList = roomManager.getPublicRoomList();
-    assert.ok(publicList.some((r) => r.roomCode === created.roomCode && r.roomName === 'Meja Santai' && r.canJoinAsPlayer), 'Meja publik harus tampil di Daftar Meja Aktif');
+    assert.ok(publicList.some((r) => r.roomCode === created.roomCode && r.roomName === 'Meja Santai' && r.botDifficulty === 'hard' && r.canJoinAsPlayer), 'Meja publik harus tampil di Daftar Meja Aktif dengan botDifficulty');
 
-    roomManager.updateSettings(s1, { isPublic: false });
+    roomManager.updateSettings(s1, { isPublic: false, botDifficulty: 'easy' });
+    assert.strictEqual(roomManager.rooms.get(created.roomCode).settings.botDifficulty, 'easy', 'Host harus bisa mengubah botDifficulty di lobi');
     assert.ok(!roomManager.getPublicRoomList().some((r) => r.roomCode === created.roomCode), 'Meja privat tidak boleh tampil di Daftar Meja Aktif');
-    roomManager.updateSettings(s1, { isPublic: true });
+    roomManager.updateSettings(s1, { isPublic: true, botDifficulty: 'hard' });
 
     const roomObj = roomManager.rooms.get(created.roomCode);
     assert.strictEqual(roomObj.settings.turnTimeSec, 15, 'Default turn timer harus 15 detik');

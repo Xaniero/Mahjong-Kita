@@ -9,7 +9,7 @@ const {
   isFuriten
 } = require('../server/rules');
 const { MahjongGameEngine } = require('../server/gameEngine');
-const { chooseBotTurnAction, chooseBotClaimAction } = require('../server/bot');
+const { chooseBotTurnAction, chooseBotClaimAction, normalizeBotDifficulty } = require('../server/bot');
 
 function runTest(name, fn) {
   fn();
@@ -285,11 +285,81 @@ runTest('Ubin Bunga & Musim (144 ubin): auto-ganti saat bagi/ambil & hitung bonu
   engine.destroy();
 });
 
-function simulateFullMatch(mode) {
+runTest('Bot Taktis (hard) memilih ubin aman (Genbutsu) saat lawan Riichi dan tangan belum Tenpai', () => {
+  assert.strictEqual(normalizeBotDifficulty('hard'), 'hard');
+  assert.strictEqual(normalizeBotDifficulty('invalid'), 'normal');
+
+  const engine = new MahjongGameEngine({
+    mode: 'riichi',
+    length: 'single',
+    botDifficulty: 'hard',
+    turnTimeSec: 0,
+    botDelayMs: 999999,
+    players: [
+      { id: 'b0', name: 'Bot0', isBot: true, connected: true },
+      { id: 'b1', name: 'Bot1', isBot: true, connected: true },
+      { id: 'b2', name: 'Bot2', isBot: true, connected: true },
+      { id: 'b3', name: 'Bot3', isBot: true, connected: true }
+    ]
+  });
+  engine.phase = 'TURN_ACTION';
+  engine.turnSeat = 0;
+  engine.players[1].isRiichi = true;
+  engine.players[1].discards = [{ type: '9m', isRiichiTile: false, claimed: false }];
+  engine.players[0].hand = [
+    '1m', '4m', '7m', '2p', '5p', '8p', '3s', '6s', '9s', '1z', '2z', '3z', '5s', '9m'
+  ].map((t, i) => ({ id: `h${i}`, type: t }));
+  engine.players[0].drawnTile = engine.players[0].hand[13];
+
+  const decision = chooseBotTurnAction(engine, 0);
+  assert.strictEqual(decision.action, 'discard');
+  const chosen = engine.players[0].hand.find((t) => t.id === decision.tileId);
+  assert.strictEqual(chosen.type, '9m', `Bot Taktis harus membuang Genbutsu 9m, bukan ${chosen.type}`);
+  engine.destroy();
+});
+
+runTest('Bot Taktis (hard) memilih tunggu yang masih hidup dibanding tunggu yang habis terlihat', () => {
+  const engine = new MahjongGameEngine({
+    mode: 'hongkong',
+    length: 'single',
+    minFan: 0,
+    botDifficulty: 'hard',
+    turnTimeSec: 0,
+    botDelayMs: 999999,
+    players: [
+      { id: 'b0', name: 'Bot0', isBot: true, connected: true },
+      { id: 'b1', name: 'Bot1', isBot: true, connected: true },
+      { id: 'b2', name: 'Bot2', isBot: true, connected: true },
+      { id: 'b3', name: 'Bot3', isBot: true, connected: true }
+    ]
+  });
+  engine.phase = 'TURN_ACTION';
+  engine.turnSeat = 0;
+  // Tangan bisa buang 5p -> tunggu tunggal 1z (3 salinan mati di discard lawan = 0 tersisa)
+  // atau buang 1z -> tunggu tunggal 5p (0 salinan di discard = 3 tersisa)
+  engine.players[0].hand = [
+    '1m', '2m', '3m', '4m', '5m', '6m', '7p', '8p', '9p', '2s', '2s', '2s', '1z', '5p'
+  ].map((t, i) => ({ id: `k${i}`, type: t }));
+  engine.players[0].drawnTile = engine.players[0].hand[13];
+  engine.players[1].discards = [
+    { type: '1z', claimed: false },
+    { type: '1z', claimed: false },
+    { type: '1z', claimed: false }
+  ];
+
+  const decision = chooseBotTurnAction(engine, 0);
+  assert.strictEqual(decision.action, 'discard');
+  const chosen = engine.players[0].hand.find((t) => t.id === decision.tileId);
+  assert.strictEqual(chosen.type, '1z', `Bot Taktis harus membuang 1z agar menunggu 5p yang hidup, bukan ${chosen.type}`);
+  engine.destroy();
+});
+
+function simulateFullMatch(mode, botDifficulty = 'normal') {
   const engine = new MahjongGameEngine({
     mode,
     length: 'east',
     minFan: 0,
+    botDifficulty,
     turnTimeSec: 0,
     botDelayMs: 999999,
     players: [
@@ -318,25 +388,25 @@ function simulateFullMatch(mode) {
 
       const decision = chooseBotTurnAction(engine, engine.turnSeat);
       const res = engine.handleTurnAction(engine.turnSeat, decision);
-      assert.strictEqual(res.ok, true, `Turn action gagal di mode ${mode}: ${res.error}`);
+      assert.strictEqual(res.ok, true, `Turn action gagal di mode ${mode} (${botDifficulty}): ${res.error}`);
     } else if (engine.phase === 'CLAIM_WINDOW') {
       for (const [seat, opts] of engine.pendingClaims.entries()) {
         if (engine.phase !== 'CLAIM_WINDOW') break;
         if (!engine.claimResponses.has(seat)) {
           const decision = chooseBotClaimAction(engine, seat, opts);
           const res = engine.handleClaimAction(seat, decision);
-          assert.strictEqual(res.ok, true, `Claim action gagal di mode ${mode}: ${res.error}`);
+          assert.strictEqual(res.ok, true, `Claim action gagal di mode ${mode} (${botDifficulty}): ${res.error}`);
         }
       }
     } else if (engine.phase === 'ROUND_END') {
       roundsCompleted++;
       const res = engine.nextRound();
-      assert.strictEqual(res.ok, true, `nextRound gagal di mode ${mode}: ${res.error}`);
+      assert.strictEqual(res.ok, true, `nextRound gagal di mode ${mode} (${botDifficulty}): ${res.error}`);
     }
   }
 
   engine.destroy();
-  assert.strictEqual(engine.phase, 'MATCH_END', `Simulasi ${mode} tidak mencapai MATCH_END dalam ${maxSteps} langkah`);
+  assert.strictEqual(engine.phase, 'MATCH_END', `Simulasi ${mode} (${botDifficulty}) tidak mencapai MATCH_END dalam ${maxSteps} langkah`);
   assert.ok(roundsCompleted >= 4 || (mode === 'riichi' && engine.players.some((p) => p.points < 0)), `Terlalu sedikit ronde: ${roundsCompleted}`);
   assert.strictEqual(engine.matchResult.standings.length, 4);
   assert.strictEqual(engine.matchResult.roundHistory.length, roundsCompleted, 'Riwayat ronde harus cocok dengan jumlah ronde selesai');
@@ -344,11 +414,13 @@ function simulateFullMatch(mode) {
   assert.ok(Array.isArray(engine.matchResult.awards) && engine.matchResult.awards.some((a) => a.id === 'champion'), 'Gelar Juara Meja harus selalu ada');
 
   const finalTotalPoints = engine.players.reduce((sum, p) => sum + p.points, 0) + engine.riichiPot;
-  assert.strictEqual(finalTotalPoints, expectedTotal, `Total poin ${mode} harus terjaga ${expectedTotal}, dapat ${finalTotalPoints}`);
-  console.log(`PASS: Simulasi penuh mode ${mode} selesai & total poin konsisten (${finalTotalPoints} poin, ${roundsCompleted} ronde)`);
+  assert.strictEqual(finalTotalPoints, expectedTotal, `Total poin ${mode} (${botDifficulty}) harus terjaga ${expectedTotal}, dapat ${finalTotalPoints}`);
+  console.log(`PASS: Simulasi penuh mode ${mode} [Bot ${botDifficulty}] selesai & total poin konsisten (${finalTotalPoints} poin, ${roundsCompleted} ronde)`);
 }
 
-simulateFullMatch('hongkong');
-simulateFullMatch('riichi');
+simulateFullMatch('hongkong', 'easy');
+simulateFullMatch('hongkong', 'hard');
+simulateFullMatch('riichi', 'normal');
+simulateFullMatch('riichi', 'hard');
 
 console.log('SEMUA PENGUJIAN LULUS!');
